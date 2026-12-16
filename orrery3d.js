@@ -5,13 +5,12 @@
 //   Vitatome      an atom: nucleus and two electron rings
 //   VsTerm        a terminal window with a blinking prompt
 //   VsTV          a television showing a split screen
-//   VsChat        a speech bubble with typing dots
-//   CleanViddaTV  a tidy grid of launcher tiles, focus moving across
-//   CloudRoam     a cloud with a small plane circling it
-//   OpenTalon     a wireframe placeholder (not built yet)
+//   CloudRoam     a cloud with a flying sword and its rider circling it
+//   HomeAltar     an incense burner: three sticks, glowing tips, rising smoke
 import * as THREE from './vendor/three.module.min.js';
 
 const TAU = Math.PI * 2;
+let GLOW = null;   // shared soft-dot texture, made once in start()
 const col = c => new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255);
 
 function glowTexture(){
@@ -65,23 +64,6 @@ const models = {
     const foot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.09, 0.5), std(c, 0.2)); foot.position.y = -0.98; g.add(foot);
     return g;
   },
-  chat(c){
-    const g = new THREE.Group(); g.userData.face = true;
-    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), std(c, 0.3, 0.35)); bubble.scale.set(1.3, 1.02, 0.7); g.add(bubble);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.8, 16), std(c, 0.3, 0.35)); tail.position.set(-0.78, -0.95, 0); tail.rotation.z = Math.PI - 0.55; g.add(tail);
-    const dots = [-0.5, 0, 0.5].map(x => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff })); d.position.set(x, 0, 0.7); g.add(d); return d; });
-    g.userData.tick = t => dots.forEach((d, i) => { const k = Math.max(0, Math.sin(t * 3.2 - i * 0.9)); d.scale.setScalar(0.75 + 0.55 * k); d.position.y = 0.14 * k; });
-    return g;
-  },
-  clean(c){
-    const g = new THREE.Group(); g.userData.face = true;
-    const tiles = [];
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++){
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.2), std(c, 0.2, 0.35)); m.position.set((i - 1) * 0.82, (0.5 - r) * 0.82, 0); g.add(m); tiles.push(m);
-    }
-    g.userData.tick = t => tiles.forEach((m, i) => { const k = Math.max(0, 1 - Math.abs((((t * 0.9) % 6) - i + 6.5) % 6 - 0.5) * 1.6); m.position.z = 0.28 * k; m.scale.setScalar(1 + 0.16 * k); m.material.emissiveIntensity = 0.2 + 0.9 * k; });
-    return g;
-  },
   roam(c){
     const g = new THREE.Group();
     const cloud = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xF6FBFF, emissive: c, emissiveIntensity: 0.32, roughness: 1 });
@@ -90,17 +72,34 @@ const models = {
     }
     cloud.scale.setScalar(0.92); g.add(cloud);
     const pivot = new THREE.Group(); pivot.rotation.set(0.5, 0, 0.28); g.add(pivot);
-    const plane = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.74, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })); hull.scale.set(1, 1, 0.32); hull.rotation.x = Math.PI / 2;
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.04, 0.22), new THREE.MeshBasicMaterial({ color: 0xFF9CAB })); wing.position.z = -0.06;
-    plane.add(hull, wing); pivot.add(plane);
-    g.userData.tick = t => { const a = t * 1.1; plane.position.set(Math.cos(a) * 1.75, 0, -Math.sin(a) * 1.75); plane.rotation.set(0, a + Math.PI, 0.5); cloud.position.y = Math.sin(t * 0.9) * 0.06; };
+    // a flying sword with its rider, circling the cloud
+    const sword = new THREE.Group(), steel = new THREE.MeshBasicMaterial({ color: 0xEAFBFF }), rose = new THREE.MeshBasicMaterial({ color: 0xFF9CAB });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.05, 0.17), steel);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.42), rose); guard.position.x = -0.5;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.1), rose); grip.position.x = -0.7;
+    const rider = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), rose); rider.position.set(-0.05, 0.2, 0);
+    sword.add(blade, guard, grip, rider); pivot.add(sword);
+    g.userData.tick = t => { const a = t * 1.1; sword.position.set(Math.cos(a) * 1.8, 0, -Math.sin(a) * 1.8); sword.rotation.set(0, a + Math.PI / 2, 0); cloud.position.y = Math.sin(t * 0.9) * 0.06; };
     return g;
   },
-  talon(c){
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: 0.75 })); g.add(m);
-    g.userData.tick = t => { m.rotation.set(t * 0.3, t * 0.4, 0); };
+  altar(c){
+    const g = new THREE.Group(); g.userData.face = true;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.6, 0.72, 28), std(c, 0.3, 0.3)); bowl.position.y = -0.5; g.add(bowl);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.07, 10, 40), std(c, 0.45, 0.25)); rim.rotation.x = Math.PI / 2; rim.position.y = -0.14; g.add(rim);
+    for (const x of [-0.5, 0.5]){ const foot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), std(c, 0.3, 0.3)); foot.position.set(x, -0.95, 0.2); g.add(foot); }
+    const wood = new THREE.MeshBasicMaterial({ color: 0xA9603A }), sticks = [];
+    [[-0.32, 0.16], [0, 0], [0.32, -0.16]].forEach(([x, lean], i) => {
+      const stick = new THREE.Group(); stick.position.set(x, -0.14, 0); stick.rotation.z = lean;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.25, 6), wood); rod.position.y = 0.62; stick.add(rod);
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: 0xFFB45E })); ember.position.y = 1.26; stick.add(ember);
+      const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); stick.add(smoke);
+      g.add(stick); sticks.push({ ember, smoke, ph: i / 3 });
+    });
+    g.userData.tick = t => sticks.forEach(s => {
+      const f = (t * 0.28 + s.ph) % 1;
+      s.smoke.position.set(Math.sin(f * 5 + s.ph * 9) * 0.12, 1.35 + f * 1.1, 0); s.smoke.scale.setScalar(0.35 + f * 0.7); s.smoke.material.opacity = 0.4 * Math.sin(f * Math.PI);
+      s.ember.scale.setScalar(0.9 + 0.3 * Math.sin(t * 2.4 + s.ph * 6));
+    });
     return g;
   },
 };
@@ -144,7 +143,7 @@ export function start({ canvas, box, planets, love, getActive, setActive, onPick
   const scene = new THREE.Scene();
   const FOV = 28, ELEV = 0.46, ROLL = -0.2;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
-  const glow = glowTexture(), loveC = col(love);
+  const glow = GLOW = glowTexture(), loveC = col(love);
 
   scene.add(new THREE.HemisphereLight(0xC8D4FF, 0x1A1030, 0.75));
   const key = new THREE.DirectionalLight(0xffffff, 2.4); scene.add(key);
