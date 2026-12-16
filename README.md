@@ -9,6 +9,8 @@
 | 文件 | 说明 |
 |---|---|
 | `index.html` | 整个网站，CSS 和 JS 都写在里面 |
+| `orrery3d.js` | 首屏的 3D 星系（爱心和各产品的小模型），页面加载后按需载入；载入失败或浏览器不支持 WebGL 时，页面自动退回 `index.html` 里的 2D 版本 |
+| `vendor/three.module.min.js` | three.js 0.160.1，放在本地，不依赖外部 CDN |
 | `fonts/` | 只包含页面用到的字的字体子集，由脚本生成 |
 | `favicon.svg`、`favicon.ico`、`favicon-32.png`、`apple-touch-icon.png` | 网站图标，由 `scripts/build-brand.py` 生成 |
 | `brand/` | 标志的全部版本和尺寸，用法见 [`brand/README.md`](brand/README.md) |
@@ -38,3 +40,9 @@ python3 scripts/build-fonts.py
 ## 产品版本号
 
 产品卡片上的版本号写在 `index.html` 里作为默认值。访客打开页面时，页面会向 GitHub 查询各仓库的最新发行版并替换显示，结果在访客浏览器里缓存 6 小时。新增产品时，在版本标签上加 `data-repo="仓库名"` 即可。
+
+## 新增产品
+
+1. 在 `index.html` 的产品列表里加一张卡片，并在脚本的 `planets` 数组里加一行（轨道半径、速度、颜色）。
+2. 在 `orrery3d.js` 的 `models` 里加一个同名的小模型，否则 3D 星系会报错并退回 2D 版本。
+3. 重新生成字体（见上）。

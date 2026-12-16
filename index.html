@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>爱伴星球 IBXQ</title>
-<meta name="description" content="爱伴星球（IBXQ）是一个做精品软件的独立工作室。I Build eXquisite Quality。旗下产品：Vitatome 健康一生、VsTerm、VsTV、VsChat、CleanViddaTV。">
+<meta name="description" content="爱伴星球（IBXQ）是一个做精品软件的独立工作室。Indie Build × Quality。旗下产品：Vitatome 健康一生、VsTerm、VsTV、VsChat、CleanViddaTV、CloudRoam。">
 <meta name="theme-color" content="#060914">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://ibxq.com/">
@@ -15,7 +15,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="爱伴星球 IBXQ">
 <meta property="og:title" content="爱伴星球 IBXQ">
-<meta property="og:description" content="I Build eXquisite Quality. 一个做精品软件的独立工作室。">
+<meta property="og:description" content="Indie Build × Quality. 一个做精品软件的独立工作室。">
 <meta property="og:url" content="https://ibxq.com/">
 <meta property="og:image" content="https://ibxq.com/og.png">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-/* Layout: deep space. A fixed starfield sits behind everything; the hero is a live 3D orrery
+/* Layout: deep space. A fixed starfield sits behind everything; the hero is a live 3D orrery (WebGL, see orrery3d.js)
    (brand = star, products = planets); each product is a glass instrument panel with its own readout. */
 :root{
   color-scheme:dark;
@@ -40,6 +40,7 @@
   --p-tv:#F09A55;
   --p-chat:#6FA2F0;
   --p-clean:#D8B54C;
+  --p-roam:#7FD6F5;
   --p-talon:#8A91A8;
   --display:"Noto Serif SC","Songti SC","STSong",serif;
   --latin:"Newsreader","Georgia",serif;
@@ -111,6 +112,8 @@ header,main,footer{position:relative;z-index:1}
 .orrery-col{position:relative;z-index:1}
 .orrery-box{position:relative;width:122%;margin-left:-16%;aspect-ratio:1/0.7}
 #orrery{width:100%;height:100%;display:block;touch-action:pan-y}
+#orrery3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.olabel{position:absolute;left:0;top:0;font-family:var(--mono);font-size:12px;line-height:18px;color:rgba(236,238,246,.78);white-space:nowrap;pointer-events:none;will-change:transform;text-shadow:0 0 8px var(--bg)}
 .orrery-cap{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.12em;text-align:right;margin-top:2px;opacity:.7}
 
 /* sections */
@@ -145,6 +148,8 @@ section{padding-block:88px}
 .prod .meta a{font-family:var(--mono);font-size:13px;text-decoration:none;color:var(--ink);white-space:nowrap;transition:color .2s}
 .prod .meta a:hover{color:var(--c)}
 .prod.soon h3{color:var(--muted)}
+.prod.soon{grid-column:1/-1;flex-direction:row}
+.prod.soon .viz{flex:none;width:260px;height:auto;min-height:124px;border-bottom:0;border-right:1px solid var(--line)}
 
 /* product readouts (decorative) */
 .viz{position:relative;height:136px;border-bottom:1px solid var(--line);overflow:hidden;font-family:var(--mono);font-size:11px;color:var(--muted);
@@ -203,6 +208,15 @@ section{padding-block:88px}
 .v-clean i{flex:1;max-width:54px;aspect-ratio:1;border-radius:11px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);animation:focus 6s infinite}
 .v-clean i:nth-child(2){animation-delay:1.2s}.v-clean i:nth-child(3){animation-delay:2.4s}.v-clean i:nth-child(4){animation-delay:3.6s}.v-clean i:nth-child(5){animation-delay:4.8s}
 @keyframes focus{0%,22%,100%{transform:none;background:rgba(255,255,255,.07);box-shadow:none}4%,16%{transform:scale(1.16);background:color-mix(in srgb,var(--c) 70%,#fff 8%);box-shadow:0 10px 26px -6px var(--c)}}
+/* CloudRoam: clouds drifting past a small plane */
+.v-roam{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 26%,transparent),transparent 85%)}
+.v-roam i{position:absolute;left:100%;width:44px;height:15px;border-radius:15px;background:rgba(255,255,255,.82);box-shadow:13px -8px 0 3px rgba(255,255,255,.82),30px -3px 0 0 rgba(255,255,255,.82);animation:drift 11s linear infinite}
+.v-roam i:nth-of-type(1){top:44px;animation-delay:-2s}
+.v-roam i:nth-of-type(2){top:92px;animation-duration:16s;animation-delay:-9s;opacity:.55;scale:.7}
+.v-roam i:nth-of-type(3){top:70px;animation-duration:8s;animation-delay:-5.5s;opacity:.9;scale:1.2}
+.v-roam svg{inset:auto;left:34%;top:50px;width:44px;height:30px;animation:bob 3.4s ease-in-out infinite;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+@keyframes drift{to{transform:translateX(-520px)}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(3deg)}}
 /* OpenTalon: not yet in orbit */
 .v-talon{display:grid;place-items:center}
 .v-talon b{position:absolute;border:1px dashed color-mix(in srgb,var(--c) 60%,transparent);border-radius:50%;width:150px;height:150px;animation:spin 40s linear infinite}
@@ -249,6 +263,9 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
 }
 @media (max-width:640px){
   .plist{grid-template-columns:1fr}
+  .olabel{font-size:10px}
+  .prod.soon{flex-direction:column}
+  .prod.soon .viz{width:auto;height:136px;border-right:0;border-bottom:1px solid var(--line)}
   .nav{gap:16px}
   .contact{padding:28px 20px}
   .readout{gap:12px 28px}
@@ -287,12 +304,12 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
     <div class="hero-text">
       <p class="eyebrow">独立软件工作室 · ibxq.com</p>
       <h1 class="wordmark"><span class="ai">爱</span>伴星球</h1>
-      <p class="slogan"><b>I</b> <b>B</b>uild e<b>X</b>quisite <b>Q</b>uality.</p>
+      <p class="slogan"><b>I</b>ndie <b>B</b>uild <b>×</b> <b>Q</b>uality</p>
       <p class="lead">我们只做少数几款软件，每一款都慢慢打磨。它们像卫星一样绕着同一个想法转：好软件应该安静、可靠，一直陪在你和家人身边。</p>
       <div class="readout">
-        <div><b>06</b><span>款产品</span></div>
+        <div><b>07</b><span>款产品</span></div>
         <div><b>04</b><span>款已发布</span></div>
-        <div><b>02</b><span>款在路上</span></div>
+        <div><b>01</b><span>款游戏</span></div>
       </div>
       <div class="cta">
         <a class="btn solid" href="#products">看看我们的产品</a>
@@ -301,7 +318,7 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
     </div>
 
     <div class="orrery-col">
-      <div class="orrery-box"><canvas id="orrery" role="img" aria-label="轨道图：Vitatome、VsTerm、VsTV、VsChat、CleanViddaTV、OpenTalon 六个产品绕着爱伴星球运行"></canvas></div>
+      <div class="orrery-box"><canvas id="orrery" role="img" aria-label="轨道图：Vitatome、VsTerm、VsTV、VsChat、CleanViddaTV、CloudRoam、OpenTalon 七个产品绕着爱伴星球运行"></canvas><canvas id="orrery3d" aria-hidden="true" hidden></canvas></div>
       <p class="orrery-cap">点击星球查看产品</p>
     </div>
   </div>
@@ -310,7 +327,7 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
     <div class="wrap">
       <div class="sec-head rv">
         <div><span class="k">PRODUCTS</span><h2>旗下产品</h2></div>
-        <p>六颗星球，各走各的轨道，都用同样的标准来做。</p>
+        <p>七颗星球，各走各的轨道，都用同样的标准来做。</p>
       </div>
       <ul class="plist">
         <li class="prod rv" data-id="vita" style="--c:var(--p-vita);--d:0s">
@@ -358,7 +375,16 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
             <div class="meta"><span class="chip live" data-repo="cleanviddatv">v1.2.1 已发布</span><a href="https://github.com/vesaaa/cleanviddatv" target="_blank" rel="noopener">GitHub ↗</a></div>
           </div>
         </li>
-        <li class="prod rv soon" data-id="talon" style="--c:var(--p-talon);--d:0.16s">
+        <li class="prod rv" data-id="roam" style="--c:var(--p-roam);--d:0.16s">
+          <div class="viz v-roam" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 44 30"><path d="M2 14 42 2 30 28 22 18Z" fill="#fff"/><path d="M22 18 42 2 18 16Z" fill="#FF9CAB"/></svg><span class="lbl">FLIGHT</span></div>
+          <div class="body">
+            <div class="name"><h3>CloudRoam</h3><p class="tag">云端飞行</p></div>
+            <p class="desc">一款在云端飞行的游戏。</p>
+            <div class="specs"></div>
+            <div class="meta"><span class="chip">游戏</span></div>
+          </div>
+        </li>
+        <li class="prod rv soon" data-id="talon" style="--c:var(--p-talon);--d:0s">
           <div class="viz v-talon" aria-hidden="true"><b></b><b></b><b></b><span class="lbl">PENDING</span></div>
           <div class="body">
             <div class="name"><h3>OpenTalon</h3><p class="tag">利爪</p></div>
@@ -400,7 +426,7 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
 
 <footer>
   <div class="wrap">
-    <span>© 2026 爱伴星球 IBXQ · I Build eXquisite Quality</span>
+    <span>© 2026 爱伴星球 IBXQ · Indie Build × Quality</span>
     <span class="mono">ibxq.com</span>
   </div>
 </footer>
@@ -460,15 +486,16 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
   // ---------- orrery: a heart for a star; each orbit glows brightest at its planet and fades over one lap ----------
   const cv = document.getElementById('orrery'), ctx = cv.getContext('2d'), TAU = Math.PI * 2;
   const planets = [
-    { id:'vita',  name:'Vitatome',     r:0.36, speed:0.00013, a:0.5, size:9,   c:rgb('--p-vita')  },
-    { id:'term',  name:'VsTerm',       r:0.49, speed:0.00010, a:2.6, size:8,   c:rgb('--p-term')  },
-    { id:'tv',    name:'VsTV',         r:0.62, speed:0.00008, a:4.4, size:8,   c:rgb('--p-tv')    },
-    { id:'chat',  name:'VsChat',       r:0.75, speed:0.00006, a:1.4, size:7,   c:rgb('--p-chat')  },
-    { id:'clean', name:'CleanViddaTV', r:0.88, speed:0.00005, a:3.5, size:7,   c:rgb('--p-clean') },
-    { id:'talon', name:'OpenTalon',    r:1.00, speed:0.00004, a:5.6, size:5.5, c:rgb('--p-talon'), hollow:true },
+    { id:'vita',  name:'Vitatome',     r:0.32, speed:0.00013, a:0.5, size:9,   s3:0.046, c:rgb('--p-vita')  },
+    { id:'term',  name:'VsTerm',       r:0.43, speed:0.00010, a:2.6, size:8,   s3:0.048, c:rgb('--p-term')  },
+    { id:'tv',    name:'VsTV',         r:0.54, speed:0.00008, a:4.4, size:8,   s3:0.048, c:rgb('--p-tv')    },
+    { id:'chat',  name:'VsChat',       r:0.65, speed:0.00006, a:1.4, size:7,   s3:0.050, c:rgb('--p-chat')  },
+    { id:'clean', name:'CleanViddaTV', r:0.76, speed:0.00005, a:3.5, size:7,   s3:0.052, c:rgb('--p-clean') },
+    { id:'roam',  name:'CloudRoam',    r:0.87, speed:0.000045,a:0.2, size:7,   s3:0.054, c:rgb('--p-roam')  },
+    { id:'talon', name:'OpenTalon',    r:0.98, speed:0.00004, a:5.6, size:5.5, s3:0.046, c:rgb('--p-talon'), hollow:true },
   ];
   const PITCH = 1.12, ROLL = -0.22, cp = Math.cos(PITCH), sp = Math.sin(PITCH), cr = Math.cos(ROLL), sr = Math.sin(ROLL);
-  let W = 0, H = 0, R = 0, cx = 0, cy = 0, active = null, visible = true;
+  let W = 0, H = 0, R = 0, cx = 0, cy = 0, active = null, visible = true, gl = null;
   // the heart rests, and every few seconds beats once (lub-dub) and sends two ripples out along the plane
   let beatAt = -1e9, nextBeat = 1800; const ripples = [], RIPPLE = 6500;
 
@@ -580,7 +607,7 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
 
   function frame(now){
     drawSky(now);
-    if (visible) drawOrrery(now);
+    if (visible && !gl) drawOrrery(now);
     if (!reduce.matches) requestAnimationFrame(frame);
   }
   const still = () => { if (reduce.matches) requestAnimationFrame(frame); };
@@ -594,7 +621,7 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
 
   // product cards <-> planets
   const rows = document.querySelectorAll('.prod');
-  const setActive = id => { active = id; rows.forEach(r => r.classList.toggle('on', r.dataset.id === id)); still(); };
+  const setActive = id => { active = id; rows.forEach(r => r.classList.toggle('on', r.dataset.id === id)); still(); if (gl) gl.refresh(); };
   rows.forEach(row => {
     row.addEventListener('pointerenter', () => setActive(row.dataset.id));
     row.addEventListener('pointerleave', () => setActive(null));
@@ -612,10 +639,17 @@ footer .mono{font-family:var(--mono);letter-spacing:.1em}
   };
   cv.addEventListener('pointermove', e => { const hit = hitTest(e); if (hit !== active) setActive(hit); cv.style.cursor = hit ? 'pointer' : 'default'; });
   cv.addEventListener('pointerleave', () => setActive(null));
-  cv.addEventListener('click', e => {
-    const hit = hitTest(e);
-    if (hit) document.querySelector('.prod[data-id="' + hit + '"]').scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'center' });
-  });
+  const goTo = id => document.querySelector('.prod[data-id="' + id + '"]').scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'center' });
+  cv.addEventListener('click', e => { const hit = hitTest(e); if (hit) goTo(hit); });
+
+  // upgrade the orrery to WebGL once three.js has loaded; if anything fails the 2D canvas above stays
+  import('/orrery3d.js').then(m => {
+    const c3 = document.getElementById('orrery3d'); c3.hidden = false;
+    try {
+      gl = m.start({ canvas: c3, box: c3.parentNode, planets, love: LOVE, getActive: () => active, setActive, onPick: goTo, reduce });
+      cv.style.visibility = 'hidden'; ctx.clearRect(0, 0, W, H);
+    } catch (e) { c3.hidden = true; gl = null; }
+  }).catch(() => {});
 
   // header hairline once the page scrolls; sections ease in as they arrive
   const bar = document.querySelector('.top-bar');
