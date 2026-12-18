@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">雪湖灯火 · 方案 B v2 平面与机位</title>
+<desc id="desc">北向上。一层从西到东为神前静室、电视直播客厅和健康一生餐厅。二层位于东半部，北为终端书房，东南为云游游戏角。三台室外相机从南偏东、东、西北看房子。室内各机位可水平左右各转二十五度，上下各十度。</desc>
+<defs>
+<style>
+text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#193344;font-size:15px}
+.heavy{font-weight:600}.head{font-size:23px;font-weight:600}.small{font-size:14px;fill:#496477}.room{font-size:17px;font-weight:600}
+.wall{stroke:#253e4b;stroke-width:6;fill:#fffefa;stroke-linejoin:round}
+.f{stroke:#86969a;stroke-width:1.5;fill:#f4f1e8;stroke-linejoin:round}
+.thin{fill:none;stroke:#9babae;stroke-width:1.4}
+.glass{fill:none;stroke:#008491;stroke-width:7}.pane{fill:none;stroke:#ecffff;stroke-width:3}
+.win{fill:#006b78;font-weight:600;font-size:14px}.outside{fill:#a94523;font-weight:600;font-size:16px}
+.ray{stroke:#bb522e;fill:none;stroke-width:2.5;marker-end:url(#arr)}
+.rule{stroke:#bdcbca;stroke-width:1}
+</style>
+<marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8 2 4Z" fill="#bb522e"/></marker>
+<g id="person"><circle r="11.5" fill="#193344" stroke="white" stroke-width="2"/><path d="M-6 -12 0 -21 6 -12Z" fill="#193344"/></g>
+<g id="fan"><path d="M0 0 -42.262 -90.631 A100 100 0 0 1 42.262 -90.631Z" stroke="#b47813" stroke-width="1.3" fill="#f6bb47" fill-opacity=".23" vector-effect="non-scaling-stroke"/><path d="M0 0V-100" stroke="#ac7113" stroke-width="1.4" stroke-dasharray="4 4"/></g>
+<g id="cam"><rect x="-7" y="-6" width="14" height="12" rx="2" stroke="#fff" stroke-width="2" fill="#ad6508"/><path fill="#ad6508" d="M-5 -7H5L7 -11H-7Z"/></g>
+<g id="pine" class="thin"><path d="M0 -28 -9 -12 -5 -12 -15 2 -9 2 -20 17H20L9 2H15L5 -12H9Z M0 17V25"/></g>
+<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 7 7 0" stroke="#b7c3c2" stroke-width="1"/></pattern>
+</defs>
+<rect width="1200" height="800" fill="#fafbf8"/>
+<text x="48" y="48" class="heavy" style="font-size:15px;letter-spacing:2px;fill:#a94523">IBXQ　/　方案 B　v2</text>
+<text x="45" y="94" class="heavy" style="font-size:34px">雪湖灯火</text>
+<text x="212" y="92" style="font-size:21px">平面与相机位置</text>
+<text x="1038" y="77" text-anchor="end" class="small">北临雪松林　·　南临湖面</text>
+<path d="M1109 96V43L1099 64 1109 59 1119 64 1109 43" stroke="#193344" stroke-width="2" fill="#193344"/>
+<text x="1130" y="63" class="heavy">北</text>
+<path d="M46 119H1154 M46 685H1154" class="rule"/>
+<!-- First floor and the upper footprint. All diagram coordinates share north up. -->
+<text x="195" y="172" class="head">一层</text>
+<text x="255" y="171" class="small">西端静室　／　面湖客厅　／　东端餐厅</text>
+<path d="M400 224V210H675V224" class="thin" stroke-dasharray="4 3"/>
+<text x="538" y="203" class="small" text-anchor="middle">二层投影</text>
+<rect class="wall" x="125" y="235" width="550" height="292"/>
+<path d="M270 235V435 M270 475V527 M490 235V292 M490 332V527" fill="none" stroke="#253e4b" stroke-width="4"/>
+<path class="glass" d="M125 282V418 M291 527H469 M512 527H675V335"/>
+<path class="pane" d="M125 282V418 M291 527H469 M512 527H675V335"/>
+<use href="#pine" x="77" y="310"/>
+<text class="win" x="106" y="365" text-anchor="end">西竖窗</text>
+<text class="win" x="380" y="553" text-anchor="middle">南向落地窗</text>
+<text class="win" x="594" y="553" text-anchor="middle">东南转角窗</text>
+<text class="win" x="695" y="481">东窗</text>
+<!-- Quiet room: right rear, low. -->
+<rect x="151" y="250" width="82" height="31" class="f"/>
+<path d="M175 270H209" stroke="#193344" stroke-width="5"/>
+<circle cx="190" cy="370" r="25" class="f"/>
+<use href="#fan" transform="translate(214 407) rotate(-10) scale(1.32)"/>
+<use href="#cam" transform="translate(214 407) rotate(-10)"/>
+<use href="#person" x="190" y="370"/>
+<text x="209" y="375">奶奶</text>
+<text x="198" y="445" class="room" text-anchor="middle">小静室</text>
+<text x="198" y="467" text-anchor="middle">神前</text>
+<rect x="128" y="484" width="57" height="40" fill="url(#hatch)" stroke="#778d94"/>
+<text class="small" x="156" y="509" text-anchor="middle">烟囱</text>
+<!-- Living room: right of sofa, seated eye level. -->
+<rect class="f" x="307" y="244" width="145" height="23" rx="3"/>
+<path d="M331 256H427" stroke="#193344" stroke-width="6"/>
+<rect class="f" x="309" y="375" width="143" height="48" rx="8"/>
+<path d="M318 377V413H443V377M359 376V412M403 376V412" class="thin"/>
+<use href="#fan" transform="translate(402 438) rotate(-7) scale(1.71)"/>
+<use href="#cam" transform="translate(402 438) rotate(-7)"/>
+<use href="#person" x="377" y="396"/>
+<text x="396" y="402">爷爷</text>
+<text x="381" y="473" class="room" text-anchor="middle">客厅</text>
+<text x="381" y="497" text-anchor="middle">电视直播 · VsTV</text>
+<!-- Dining: left shoulder, overhead. -->
+<text x="581" y="273" class="room" text-anchor="middle">餐厅</text>
+<text x="581" y="297" text-anchor="middle">健康一生</text>
+<g class="f"><rect x="521" y="329" width="30" height="24" rx="5"/><rect x="563" y="329" width="30" height="24" rx="5"/><rect x="605" y="329" width="30" height="24" rx="5"/>
+<rect x="521" y="410" width="30" height="24" rx="5"/><rect x="563" y="410" width="30" height="24" rx="5"/><rect x="605" y="410" width="30" height="24" rx="5"/>
+<rect x="506" y="347" width="149" height="69" rx="4"/></g>
+<circle class="thin" cx="553" cy="378" r="10"/>
+<use href="#fan" transform="translate(594 465) rotate(19) scale(.91)"/>
+<use href="#cam" transform="translate(594 465) rotate(19)"/>
+<rect x="615" y="380" width="12" height="22" rx="3" fill="#193344"/>
+<use href="#person" x="620" y="429"/>
+<text x="614" y="474">妈妈</text>
+<!-- Second floor. -->
+<text x="855" y="172" class="head">二层</text><text x="916" y="171" class="small">仅占一层东半部</text>
+<rect x="855" y="235" width="275" height="292" class="wall"/>
+<path d="M855 366H883 M922 366H1130" stroke="#253e4b" stroke-width="4"/>
+<path class="glass" d="M882 235H1100 M944 527H1130V379"/>
+<path class="pane" d="M882 235H1100 M944 527H1130V379"/>
+<text x="990" y="220" text-anchor="middle" class="win">北向长横窗</text>
+<text class="win" x="1037" y="553" text-anchor="middle">东南转角窗</text>
+<!-- Study: right rear, looking east. -->
+<rect x="1070" y="248" width="45" height="103" class="f" rx="2"/>
+<path d="M1087 285L1096 317" stroke="#193344" stroke-width="4"/>
+<circle class="f" cx="1088" cy="264" r="8"/>
+<text class="room" x="875" y="277">书房</text><text x="875" y="301">终端 · VsTerm</text>
+<use href="#fan" transform="translate(988 331) rotate(73) scale(1.05)"/>
+<use href="#cam" transform="translate(988 331) rotate(73)"/>
+<use href="#person" transform="translate(1034 300) rotate(90)"/>
+<text x="1018" y="274">爸爸</text>
+<!-- Play corner: left rear and above, facing northwest. -->
+<text class="room" x="875" y="405">游戏角</text><text x="875" y="430">云游</text>
+<path class="f" d="M934 457 955 482 934 506 912 482Z M912 482H955 M934 457V506"/>
+<ellipse cx="1064" cy="459" rx="35" ry="29" class="f"/>
+<use href="#fan" transform="translate(1074 500) rotate(-32) scale(1.22)"/>
+<use href="#cam" transform="translate(1074 500) rotate(-32)"/>
+<path d="M1015 438 1039 414" stroke="#193344" stroke-width="5"/>
+<use href="#person" transform="translate(1064 459) rotate(-45)"/>
+<text x="992" y="481">女孩</text>
+<!-- Exterior positions reference the same house across both drawings. -->
+<path class="ray" d="M59 179 111 228 M787 394H692 M524 644 468 562"/>
+<g fill="#bb522e"><circle cx="59" cy="179" r="6"/><circle cx="787" cy="394" r="6"/><circle cx="524" cy="644" r="6"/></g>
+<text class="outside" x="45" y="160">03　西北林间</text>
+<text class="outside" x="788" y="374" text-anchor="end">02　东侧雪地</text>
+<text class="outside" x="545" y="651">01　南偏东湖面</text>
+<path d="M75 588Q125 587 167 578T256 585T355 581T460 582 M541 585Q613 568 680 583" class="thin"/>
+<path d="M226 578V663H267V578M226 590H267M226 605H267M226 620H267M226 635H267M226 650H267" class="thin"/>
+<path class="f" d="M135 582 146 565 183 558 207 573 198 592 153 594Z"/>
+<text x="171" y="582" class="heavy" text-anchor="middle">IBXQ</text>
+<circle cx="267" cy="663" r="5" fill="#b47813"/><text x="286" y="667" class="small">栈道木桩铜牌</text>
+<text x="856" y="602" class="small">03　北窗看书房，西窗看静室</text>
+<text x="856" y="628" class="small">02　餐厅和游戏角上下相邻</text>
+<text x="856" y="654" class="small">01　越过客厅沙发看电视，右上是游戏角</text>
+<!-- Key -->
+<use href="#person" x="58" y="728"/><text x="84" y="734">人物与朝向</text>
+<path d="M231 728H273" class="glass"/><path d="M231 728H273" class="pane"/><text x="287" y="734">玻璃窗</text>
+<path class="ray" d="M417 728H460"/><text x="478" y="734">室外机位与视线</text>
+<use href="#fan" transform="translate(689 744) rotate(20) scale(.39)"/><use href="#cam" transform="translate(689 744) rotate(20)"/>
+<text x="730" y="734">室内固定机位　·　水平 ±25°　／　俯仰 ±10°</text>
+<text x="46" y="778" class="small">同一栋住宅的两层平面。扇形表示可转动的角度，长度不代表焦距。图中仅示意五个场景，未标尺寸。</text>
+</svg>
