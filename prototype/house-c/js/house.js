@@ -6,10 +6,17 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Batch, TEX, worldUV, textTexture } from './util.js';
 
-export const HW = 4, HD = 5, T = 0.25;          // half width (x), half depth (z), wall thickness
+export const HW = 5, HD = 6.2, T = 0.25;        // half width (x), half depth (z), wall thickness
+// The first version was 8 x 10 m and read tall and thin. The rooms were laid out for that
+// footprint, so rooms.js still writes them in those coordinates and each room moves out
+// with its own outside wall by the amount below (x, z).
+export const ROOM_SHIFT = {
+  vstv: [-1, 1.2], vitatome: [1, -1.2], vsterm: [-1, 0], cloudroam: [0, -1.2], homealtar: [0.8, 0],
+  south: [0.45, 1.2], east: [1, 0],
+};
 export const F1 = 0.4, F2 = 3.4, F3 = 6.4;      // finished floor levels
 export const EAVE = 6.7;
-export const PITCH = THREE.MathUtils.degToRad(40);
+export const PITCH = THREE.MathUtils.degToRad(38);
 export const TANP = Math.tan(PITCH);
 export const RIDGE = EAVE + HW * TANP;           // roof underside at x = 0
 export const roofY = (x) => EAVE + (HW - Math.abs(x)) * TANP;
@@ -19,21 +26,27 @@ const OVER = 0.45, GOVER = 0.35, RT = 0.16;     // eave overhang, gable overhang
 // outside, v is height. Converted from world coordinates by sideU().
 export const OPEN = {
   S: [
-    { id: 'vstv', h0: -3.4, h1: 0.6, v0: 0.75, v1: 3.0, mull: [-1.4] },
-    { id: 'door', h0: 1.55, h1: 2.6, v0: F1, v1: 2.7, door: true },
-    { id: 'balcony', h0: -1.0, h1: 2.8, v0: F2 + 0.05, v1: 6.0, mull: [0.27, 1.53] },
+    { id: 'vstv', h0: -4.4, h1: 0.6, v0: 0.75, v1: 3.0, mull: [-2.73, -1.07] },
+    { id: 'door', h0: 2.35, h1: 3.4, v0: F1, v1: 2.7, door: true },
+    { id: 'balcony', h0: -1.2, h1: 3.9, v0: F2 + 0.05, v1: 6.0, mull: [0.075, 1.35, 2.625] },
   ],
   W: [
     { id: 'vsterm', h0: -1.1, h1: 3.4, v0: 4.35, v1: 5.75, mull: [0.4, 1.9] },
-    { id: 'wc', h0: -3.6, h1: -2.6, v0: 1.3, v1: 2.6, frost: true },
+    { id: 'wc', h0: -4.8, h1: -3.8, v0: 1.3, v1: 2.6, frost: true },
+    { id: 'hallW', h0: 0.55, h1: 1.65, v0: 1.25, v1: 2.6, blind: true },
   ],
   E: [
-    { id: 'vitatome', h0: -3.9, h1: 0.7, v0: F1 + 0.02, v1: 2.85, mull: [-2.75, -1.6, -0.45] },
-    { id: 'bed2', h0: -2.2, h1: -0.9, v0: 4.3, v1: 5.7, curtain: true },
+    { id: 'vitatome', h0: -5.1, h1: -0.5, v0: F1 + 0.02, v1: 2.85, mull: [-3.95, -2.8, -1.65] },
+    { id: 'bed2', h0: -2.2, h1: -0.9, v0: 4.3, v1: 5.7, curtain: true, slats: true },
+    { id: 'bed3', h0: 2.3, h1: 3.9, v0: 4.3, v1: 5.7, curtain: true, slats: true, mull: [3.1] },
+    { id: 'hallE', h0: 1.6, h1: 2.7, v0: 1.25, v1: 2.6, blind: true },
   ],
   N: [
     { id: 'cloudroam', h0: -1.6, h1: 1.6, v0: F2 + 0.5, v1: 5.95, bay: true },
-    { id: 'kitchen', h0: 0.9, h1: 3.0, v0: 1.5, v1: 2.55, mull: [1.95] },
+    { id: 'kitchen', h0: 1.9, h1: 4.0, v0: 1.5, v1: 2.55, mull: [2.95] },
+    { id: 'utility', h0: -3.9, h1: -2.9, v0: 1.3, v1: 2.6, frost: true },
+    { id: 'bedN', h0: -4.0, h1: -2.8, v0: 4.4, v1: 5.7, curtain: true },
+    { id: 'bedN2', h0: 2.8, h1: 4.0, v0: 4.4, v1: 5.7, curtain: true },
   ],
 };
 
@@ -91,12 +104,48 @@ export function buildHouse(scene, M) {
   for (const side of ['S', 'N', 'E', 'W']) {
     const g = new THREE.ExtrudeGeometry(wallShape(side), { depth: T, bevelEnabled: false, curveSegments: 1 });
     B.add(g, M.plaster, sideMatrix(side));
-    // plinth band
-    const L = side === 'S' || side === 'N' ? HW + 0.02 : HD + 0.02;
-    // low limestone plinth, a touch proud of the render
-    const pg = new THREE.BoxGeometry(L * 2, 0.3, 0.05); worldUV(pg, L * 2, 0.3, 0.05);
-    const pm = sideMatrix(side, 0).multiply(new THREE.Matrix4().makeTranslation(0, 0.1, T + 0.025));
-    B.add(pg, M.stone, pm);
+    // Stone base up to the living-room sill with a lighter capping course, broken where an
+    // opening reaches the floor (door, dining slider).
+    const L = side === 'S' || side === 'N' ? HW + 0.03 : HD + 0.03;
+    const low = OPEN[side].filter((o) => o.v0 < 0.74).map((o) => {
+      const a = sideU(side, o.h0), b = sideU(side, o.h1); return a < b ? [a, b] : [b, a];
+    }).sort((p, q) => p[0] - q[0]);
+    const segs = []; let x = -L;
+    for (const [a, b] of low) { if (a > x) segs.push([x, a]); x = b; }
+    if (x < L) segs.push([x, L]);
+    for (const [a, b] of segs) {
+      const w = b - a;
+      const pg = new THREE.BoxGeometry(w, 0.7, 0.06); worldUV(pg, w, 0.7, 0.06);
+      B.add(pg, M.stoneDark, sideMatrix(side).multiply(new THREE.Matrix4().makeTranslation((a + b) / 2, 0.35, T + 0.03)));
+      const cg = new THREE.BoxGeometry(w + 0.02, 0.045, 0.1); worldUV(cg, w, 0.045, 0.1);
+      B.add(cg, M.stone, sideMatrix(side).multiply(new THREE.Matrix4().makeTranslation((a + b) / 2, 0.722, T + 0.05)));
+    }
+  }
+
+  // Timber-clad gable ends above the eave line: vertical cedar boards with shadow gaps over
+  // a dark backing, and a metal flashing where they meet the render.
+  for (const sz of [1, -1]) {
+    const y0 = EAVE + 0.06, z = sz * (HD + 0.026);
+    B.box(HW * 2 + 0.06, 0.06, 0.08, M.roofTrim, 0, y0 - 0.03, sz * (HD + 0.04));
+    const tri = new THREE.Shape(); tri.moveTo(-HW, y0); tri.lineTo(HW, y0); tri.lineTo(0, RIDGE); tri.closePath();
+    B.add(new THREE.ExtrudeGeometry(tri, { depth: 0.01, bevelEnabled: false }), M.roofTrim, new THREE.Matrix4().makeTranslation(0, 0, sz > 0 ? HD : -HD - 0.01));
+    for (let x = -HW + 0.085; x < HW; x += 0.16) {
+      // cut to the higher edge: the few centimetres above the soffit disappear inside the roof slab
+      const h = Math.min(RIDGE, EAVE + (HW - Math.abs(x) + 0.074) * TANP + 0.02) - y0;
+      if (h > 0.06) B.box(0.148, h, 0.028, M.cedar, x, y0 + h / 2, z);
+    }
+  }
+
+  // chimney on the west slope: rendered stack, stone capping, metal cowl
+  {
+    const cx = -2.3, cz = -1.2, cw = 0.7, cd = 1.0, ct = RIDGE + 0.9;
+    B.box(cw, ct - F3, cd, M.plaster, cx, (ct + F3) / 2, cz);
+    B.box(cw + 0.14, 0.09, cd + 0.14, M.stone, cx, ct + 0.045, cz);
+    B.box(cw - 0.22, 0.14, cd - 0.3, M.roofTrim, cx, ct + 0.16, cz);
+    B.box(cw - 0.08, 0.03, cd - 0.14, M.roofTrim, cx, ct + 0.3, cz);
+    for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(0.03, 0.1, 0.03, M.roofTrim, cx + ax * (cw / 2 - 0.1), ct + 0.25, cz + az * (cd / 2 - 0.12));
+    const top = (x) => roofY(Math.abs(x)) + RT / Math.cos(PITCH);        // roof surface
+    B.box(cw + 0.1, top(cx + cw / 2) - top(cx - cw / 2) + 0.24, cd + 0.1, M.roofTrim, cx, (top(cx + cw / 2) + top(cx - cw / 2)) / 2 + 0.06, cz);   // flashing collar
   }
 
   // Windows: frames, sills, glass, reveal liners.
@@ -152,6 +201,23 @@ export function buildHouse(scene, M) {
       const sd = T - fz + (floorLevel ? 0.02 : 0.06);
       B.add(new THREE.BoxGeometry(w + (floorLevel ? 0 : 0.08), 0.022, sd), M.alu, at(cx, o.v0 - 0.004, fz + sd / 2).multiply(new THREE.Matrix4().makeRotationX(0.07)));
       if (!floorLevel) B.add(new THREE.BoxGeometry(w + 0.08, 0.05, 0.012), M.alu, at(cx, o.v0 - 0.035, fz + sd - 0.004));
+      // timber venetian blind behind the glass
+      if (o.blind) for (let y = o.v0 + frameW + 0.04; y < o.v1 - frameW; y += 0.075) {
+        const bg = new THREE.BoxGeometry(w - frameW * 2 - 0.02, 0.006, 0.05); worldUV(bg, w, 0.006, 0.05);
+        B.add(bg, M.oak, at(cx, y, fz - 0.07).multiply(new THREE.Matrix4().makeRotationX(0.5)));
+      }
+      // oak slat screen in front of the window (the bedrooms on the east side)
+      if (o.slats) {
+        // evenly spaced fins from below the sill to above the head, carried on two rails
+        // that stay hidden behind them
+        const zs = T + 0.17, y0 = o.v0 - 0.32, y1 = o.v1 + 0.32, x0 = a - 0.34, x1 = b + 0.34;
+        const n = Math.round((x1 - x0) / 0.17), st = (x1 - x0) / n;
+        for (let i = 0; i <= n; i++) {
+          const fg = new THREE.BoxGeometry(0.05, y1 - y0, 0.12); worldUV(fg, 0.05, y1 - y0, 0.12, true);
+          B.add(fg, M.cedar, at(x0 + i * st, (y0 + y1) / 2, zs));
+        }
+        for (const y of [y0 + 0.12, y1 - 0.12]) B.add(new THREE.BoxGeometry(x1 - x0 - 0.02, 0.06, 0.06), M.roofTrim, at(cx, y, zs - 0.09));
+      }
       // glass pane
       const gg = new THREE.PlaneGeometry(w - 0.04, h - 0.04);
       glass.add(gg, o.frost ? M.frost : M.glass, at(cx, cy, fz));
@@ -331,10 +397,10 @@ export function buildHouse(scene, M) {
 
   // ---------- south balcony with × railing ----------
   {
-    const x0 = -1.5, x1 = 3.3, z0 = HD, z1 = HD + 1.15, y = F2 - 0.05;
+    const x0 = -1.75, x1 = 4.6, z0 = HD, z1 = HD + 1.3, y = F2 - 0.05;
     B.box(x1 - x0, 0.22, z1 - z0, M.plaster, (x0 + x1) / 2, y - 0.11, (z0 + z1) / 2);
     B.box(x1 - x0 + 0.06, 0.035, z1 - z0 + 0.03, M.stone, (x0 + x1) / 2, y + 0.017, (z0 + z1) / 2 + 0.015);     // coping / drip edge
-    for (let i = 0; i < 8; i++) B.box(x1 - x0 - 0.2, 0.025, 0.125, M.deck, (x0 + x1) / 2, y + 0.05, z0 + 0.1 + i * 0.135);     // deck boards
+    for (let i = 0; i < 9; i++) B.box(x1 - x0 - 0.2, 0.025, 0.125, M.deck, (x0 + x1) / 2, y + 0.05, z0 + 0.1 + i * 0.135);     // deck boards
     const top = y + 1.02, bot = y + 0.17;
     // rails on three sides
     const runs = [
@@ -377,7 +443,7 @@ export function buildHouse(scene, M) {
 
   // ---------- entrance: steps, canopy, brass letters, lamp ----------
   {
-    const dx0 = 0.95, dx1 = 3.9;
+    const dx0 = 1.55, dx1 = 4.6;
     B.box(dx1 - dx0, 0.2, 1.0, M.stone, (dx0 + dx1) / 2, 0.3, HD + 0.5);
     B.box(dx1 - dx0 + 0.3, 0.2, 1.4, M.stone, (dx0 + dx1) / 2, 0.1, HD + 0.7);
     // engraved slogan on the riser of the upper step
@@ -387,22 +453,22 @@ export function buildHouse(scene, M) {
     slogan.receiveShadow = true;
     root.add(slogan);
     // stepping stones south
-    for (let i = 0; i < 5; i++) B.box(0.9, 0.06, 0.55, M.stone, 2.25 + (i % 2) * 0.25 - 0.1, 0.03, HD + 2.0 + i * 0.95, i * 0.07);
+    for (let i = 0; i < 5; i++) B.box(0.9, 0.06, 0.55, M.stone, 2.87 + (i % 2) * 0.25 - 0.1, 0.03, HD + 2.0 + i * 0.95, i * 0.07);
     // the balcony slab is the porch roof: a recessed downlight in its soffit over the door
     {
       const dl = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), M.bulb);
-      dl.rotation.x = Math.PI / 2; dl.position.set(2.07, F2 - 0.275, HD + 0.55); root.add(dl);
-      B.add(new THREE.RingGeometry(0.06, 0.085, 16).rotateX(Math.PI / 2), M.blackMetal, new THREE.Matrix4().makeTranslation(2.07, F2 - 0.274, HD + 0.55));
+      dl.rotation.x = Math.PI / 2; dl.position.set(2.87, F2 - 0.275, HD + 0.6); root.add(dl);
+      B.add(new THREE.RingGeometry(0.06, 0.085, 16).rotateX(Math.PI / 2), M.blackMetal, new THREE.Matrix4().makeTranslation(2.87, F2 - 0.274, HD + 0.6));
     }
     // brass IBXQ
     const letters = makeIBXQ(M.brass);
-    letters.position.set(3.33, 1.72, HD + 0.005);
+    letters.position.set(4.08, 1.72, HD + 0.005);
     letters.scale.setScalar(0.25);
     root.add(letters);
     out.ibxq = letters;
     // gooseneck wall lamp above the letters
     {
-      const lx = 3.33, ly = 2.52, lz = HD;
+      const lx = 4.08, ly = 2.52, lz = HD;
       B.add(new THREE.CylinderGeometry(0.05, 0.05, 0.015, 16).rotateX(Math.PI / 2), M.blackMetal, new THREE.Matrix4().makeTranslation(lx, ly, lz + 0.008));
       const curve = new THREE.CatmullRomCurve3([P3(lx, ly, lz), P3(lx, ly + 0.07, lz + 0.12), P3(lx, ly + 0.1, lz + 0.24), P3(lx, ly + 0.03, lz + 0.31), P3(lx, ly - 0.03, lz + 0.31)]);
       B.add(new THREE.TubeGeometry(curve, 14, 0.011, 6, false), M.blackMetal);
@@ -415,12 +481,89 @@ export function buildHouse(scene, M) {
     }
   }
 
-  // ---------- east deck ----------
+  // entrance details: light strips under the step nosings, door mat, two planted pots
   {
-    for (let i = 0; i < 18; i++) {
-      B.box(2.5, 0.05, 0.27, M.deck, HW + 1.27, 0.35, -4.3 + i * 0.3);
+    const dx0 = 1.55, dx1 = 4.6, cx = (dx0 + dx1) / 2;
+    B.box(dx1 - dx0 - 0.3, 0.016, 0.02, M.bulb, cx, 0.392, HD + 1.012);
+    B.box(dx1 - dx0, 0.016, 0.02, M.bulb, cx, 0.192, HD + 1.412);
+    B.box(0.9, 0.016, 0.5, M.rug, 2.875, 0.408, HD + 0.42);
+    B.add(new THREE.CylinderGeometry(0.27, 0.19, 0.5, 20), M.ceramicDark, new THREE.Matrix4().makeTranslation(4.22, 0.65, HD + 0.5));
+    B.add(new THREE.CylinderGeometry(0.2, 0.15, 0.38, 18), M.terracotta, new THREE.Matrix4().makeTranslation(1.93, 0.59, HD + 0.48));
+    // planters hung outside the balcony rail
+    for (const x of PLANTERS.balcony) B.box(1.3, 0.2, 0.24, M.cedar, x, F2 + 0.57, HD + 1.47);
+  }
+
+  // ---------- east terrace: deck, cedar pergola, outdoor seating ----------
+  {
+    const x0 = HW + 0.02, w = 3.6, xc = x0 + w / 2, z0 = -5.9, z1 = 0.3, zc = (z0 + z1) / 2, top = 0.375;
+    for (let i = 0; i < 21; i++) B.box(w, 0.05, 0.27, M.deck, xc, 0.35, z0 + 0.15 + i * 0.295);
+    B.box(w, 0.3, z1 - z0, M.stoneDark, xc, 0.17, zc);
+    B.box(w + 0.5, 0.14, 0.5, M.stone, xc, 0.07, z1 + 0.25);          // a step down to the garden
+    // pergola: posts, outer beam, wall ledger, rafters
+    const px = x0 + w - 0.15, by = 3.02;
+    // two posts only: the camera flies in through the middle of the terrace on its way to the dining window
+    for (const z of [z0 + 0.15, z1 - 0.15]) B.box(0.15, by - top, 0.15, M.cedar, px, (by + top) / 2, z);
+    B.box(0.12, 0.26, z1 - z0 + 0.5, M.cedar, px, by + 0.1, zc);
+    B.box(0.06, 0.2, z1 - z0 + 0.5, M.cedar, HW + 0.03, by + 0.1, zc);
+    for (let z = z0 - 0.1; z <= z1 + 0.11; z += 0.515) B.box(w + 0.45, 0.16, 0.055, M.cedar, xc + 0.1, by + 0.28, z);
+    // sofa at the north end, facing south
+    const sz = z0 + 0.62;
+    B.box(2.2, 0.22, 0.84, M.cedar, xc, top + 0.19, sz);
+    for (const dx of [-0.53, 0.53]) {
+      B.box(1.02, 0.15, 0.74, M.fabricCream, xc + dx, top + 0.375, sz + 0.03);
+      B.box(1.0, 0.42, 0.17, M.fabricCream, xc + dx, top + 0.62, sz - 0.3, 0, -0.16);
     }
-    B.box(2.5, 0.3, 5.4, M.stoneDark, HW + 1.27, 0.17, -1.75);
+    B.box(2.2, 0.62, 0.08, M.cedar, xc, top + 0.5, sz - 0.42);
+    for (const dx of [-1.06, 1.06]) B.box(0.09, 0.46, 0.84, M.cedar, xc + dx, top + 0.43, sz);
+    // two armchairs facing it, a low table with a lantern between
+    for (const dx of [-0.75, 0.75]) {
+      const cz = sz + 2.5, cxx = xc + dx;
+      B.box(0.78, 0.22, 0.78, M.cedar, cxx, top + 0.19, cz, dx * 0.16);
+      B.box(0.68, 0.14, 0.66, M.fabricCream, cxx, top + 0.37, cz - 0.02, dx * 0.16);
+      B.box(0.78, 0.56, 0.08, M.cedar, cxx + dx * 0.07, top + 0.5, cz + 0.37, dx * 0.16);
+      B.box(0.64, 0.36, 0.14, M.fabricCream, cxx + dx * 0.05, top + 0.6, cz + 0.27, dx * 0.16, 0.14);
+    }
+    const tz = sz + 1.25;
+    B.box(1.0, 0.045, 0.58, M.cedar, xc, top + 0.36, tz);
+    for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(0.05, 0.34, 0.05, M.cedar, xc + ax * 0.43, top + 0.17, tz + az * 0.22);
+    B.box(0.15, 0.02, 0.15, M.blackMetal, xc + 0.2, top + 0.392, tz);
+    B.box(0.15, 0.02, 0.15, M.blackMetal, xc + 0.2, top + 0.63, tz);
+    for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(0.012, 0.23, 0.012, M.blackMetal, xc + 0.2 + ax * 0.066, top + 0.51, tz + az * 0.066);
+    const lan = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.15, 10), M.paperLantern);
+    lan.position.set(xc + 0.2, top + 0.49, tz); root.add(lan);
+    out.lantern = new THREE.Vector3(xc + 0.2, top + 0.52, tz);
+    // pots at the garden corners of the deck
+    for (const z of PLANTERS.deck) B.add(new THREE.CylinderGeometry(0.26, 0.19, 0.46, 18), M.ceramicDark, new THREE.Matrix4().makeTranslation(px - 0.25, top + 0.23, z));
+  }
+
+  // ---------- light on the walls ----------
+  // Small downlights under the eaves and a few ground spots, each with a soft additive wash
+  // on the wall. No real lights: one merged mesh, one draw call.
+  {
+    const WB = new Batch();
+    // plane whose glow is brightest at one edge (top for downlights, bottom for uplights)
+    const wash = (w, h, down, m) => {
+      const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, down ? uv.getY(i) * 0.5 : 0.5 + uv.getY(i) * 0.5);
+      WB.add(g, M.wash, m);
+    };
+    for (const sx of [-1, 1]) for (const z of [-5, -2.5, 0, 2.5, 5]) {
+      const x = sx * (HW + 0.2), y = EAVE - 0.2 * TANP - 0.05;
+      B.box(0.09, 0.02, 0.09, M.bulb, x, y, z, 0, 0, -sx * PITCH);
+      wash(2.0, 3.6, true, new THREE.Matrix4().makeRotationY(sx * Math.PI / 2).setPosition(sx * (HW + 0.2 * 0 + 0.045), y - 1.8, z));
+    }
+    const up = (x, z, ry, w, h) => {
+      B.box(0.11, 0.07, 0.11, M.blackMetal, x, 0.035, z);
+      B.box(0.07, 0.01, 0.07, M.bulb, x, 0.075, z);
+      wash(w, h, false, new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0.25 + h / 2, z + (ry ? 0.19 : -0.19)));
+    };
+    up(1.47, HD + 0.3, 0, 1.7, 2.9);                    // between the living-room window and the door
+    for (const x of [-1.9, 0.9]) up(x, -HD - 0.3, Math.PI, 1.8, 3.0);
+    wash(6.4, 3.6, false, new THREE.Matrix4().makeTranslation(1.4, EAVE + 1.7, HD + 0.06));           // gable above the balcony
+    wash(5.2, 3.2, false, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, EAVE + 1.5, -HD - 0.06));
+    const wm = WB.build(root, { castShadow: false, receiveShadow: false });
+    for (const m of wm) m.renderOrder = 3;
+    out.washes = wm;
   }
 
   // ---------- weathervane on the south ridge end ----------
@@ -449,11 +592,15 @@ export function buildHouse(scene, M) {
   return out;
 }
 
+// The dormer keeps its heights; its front and back follow the roof plane (the front wall
+// stands where the roof is 0.5 m above the eave, the dormer eave meets the roof at xBack).
 export const DORMER = {
-  z0: -0.75, z1: 1.35, xBack: 2.0, xFront: 3.4, eave: 8.35, ridge: 8.9,
+  z0: -0.75, z1: 1.35, xBack: HW - (8.378 - EAVE) / TANP, xFront: HW - 0.5 / TANP, eave: 8.35, ridge: 8.9,
   win: { hw: 0.72, v0: 7.3, v1: 8.18 },
 };
 export const SKY = { z0: -3.3, z1: -2.1, x0: 1.1, x1: 2.2 };
+// where the planted boxes and pots are; yard.js puts the plants and flowers in them
+export const PLANTERS = { balcony: [-0.75, 1.43, 3.6], deck: [-5.6, 0.0] };
 
 // ---------- brass letters ----------
 function makeIBXQ(mat) {

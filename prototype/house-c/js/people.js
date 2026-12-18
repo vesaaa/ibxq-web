@@ -278,8 +278,8 @@ function neckPart(b, headZ) {
   return loft([
     { y: 0.47, rx: b.neck * 1.12, rz: b.neck * 1.1, cz: z0 - 0.004 },
     { y: 0.54, rx: b.neck * 1.0, rz: b.neck * 1.04, cz: lerp(z0, headZ - 0.004, 0.45) },
-    { y: 0.61, rx: b.neck * 0.98, rz: b.neck * 1.04, cz: headZ - 0.004 },
-    { y: 0.655, rx: b.neck * 0.9, rz: b.neck * 0.95, cz: headZ },
+    { y: 0.61, rx: b.neck * 0.98, rz: b.neck * 1.04, cz: headZ - 0.004, c: [0.84, 0.8, 0.78] },      // in the shadow of the jaw
+    { y: 0.655, rx: b.neck * 0.9, rz: b.neck * 0.95, cz: headZ, c: [0.74, 0.69, 0.67] },
   ], { seg: 10, col: [0.97, 0.95, 0.94] });
 }
 
@@ -370,7 +370,8 @@ const HAND_POSES = {
   // palms together: fingers closed up, thumb lying against the index finger
   pray: { curl: [[0.05, 0.07, 0.05], [0.04, 0.06, 0.05], [0.05, 0.07, 0.05], [0.07, 0.09, 0.06]], spread: [-0.02, 0.0, 0.025, 0.06], thumb: [[0.043, -0.054, -0.004], [0.046, -0.083, -0.005], [0.045, -0.106, -0.006]], grip: [0, -0.1, -0.016] },
   // a flat object (tablet / phone edge) between the fingers behind it and the thumb in front
-  hold: { curl: [[0.1, 0.16, 0.12], [0.1, 0.18, 0.12], [0.12, 0.18, 0.12], [0.14, 0.2, 0.14]], spread: [0.09, 0.02, -0.06, -0.15], thumb: [[0.043, -0.046, -0.024], [0.04, -0.07, -0.036], [0.031, -0.09, -0.038]], grip: [0, -0.09, -0.024] },
+  // (the object's back face is 21 mm in front of the wrist centre, its front face up to 34 mm)
+  hold: { curl: [[0.03, 0.1, 0.14], [0.03, 0.11, 0.14], [0.04, 0.11, 0.14], [0.05, 0.12, 0.15]], spread: [0.09, 0.02, -0.06, -0.15], thumb: [[0.043, -0.043, -0.03], [0.042, -0.068, -0.046], [0.034, -0.091, -0.042]], grip: [0, -0.09, -0.027] },
   // a phone lying diagonally in the hand: index finger flat behind it, the others hooked
   // round its far edge, thumb along the near edge, bottom corner in the heel of the palm.
   // Anchor: x across the phone, y up the phone, z out of the screen.
@@ -387,7 +388,7 @@ function handParts(poseName, size) {
   const parts = [];
   // wrist + palm
   parts.push(loft([
-    { y: 0.045, rx: 0.025, rz: 0.019, n: 2.3 },
+    { y: 0.022, rx: 0.0235, rz: 0.018, n: 2.3 },      // short stub: a longer one pokes out of the cuff when the wrist bends
     { y: 0.0, rx: 0.0265, rz: 0.0185, n: 2.4 },
     { y: -0.022, rx: 0.033, rz: 0.0175, n: 2.6, cx: 0.002, cz: -0.001 },
     { y: -0.05, rx: 0.04, rz: 0.016, n: 2.8, cx: 0.001, cz: -0.0015 },
@@ -441,6 +442,7 @@ const HEAD_KEYS = [
   [0.1600, 0.0585, 0.0700, -0.0760, 0.07],
   [0.1710, 0.0420, 0.0460, -0.0520, 0.04],
   [0.1770, 0.0215, 0.0225, -0.0250, 0.00],
+  [0.1792, 0.0010, -0.0010, -0.0030, 0.00],
 ];
 const HEAD_TOP = 0.1792;
 function headProf(y, out) {
@@ -456,44 +458,90 @@ function headProf(y, out) {
   return out;
 }
 const _hp = [0, 0, 0, 0];
+const gauss = (v, m, sg) => Math.exp(-((v - m) * (v - m)) / (2 * sg * sg));
+// smooth 1-D value noise in [0, 1]
+function vnoise(x, seed = 0) {
+  const i = Math.floor(x), f = x - i;
+  const h = (n) => { const v = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return v - Math.floor(v); };
+  return lerp(h(i), h(i + 1), f * f * (3 - 2 * f));
+}
 function headPt(y, a, out) {
   if (y >= HEAD_TOP) return out.set(0, HEAD_TOP, -0.002);
   const [rx, zf, zb, tp] = headProf(y, _hp);
   const c = Math.cos(a), s = Math.sin(a);
   let x = c * rx * (1 - tp * s), z = (zf + zb) / 2 + s * (zf - zb) / 2;
-  if (s > 0.3) {                                   // eye sockets, a hint of cheek and mouth corners
-    const ex = Math.abs(x) - 0.031, ey = y - 0.066;
-    z -= 0.0075 * Math.exp(-(ex * ex) / 0.00022 - (ey * ey) / 0.00012);
+  if (s > 0.1) {
+    // the relief of a face, read mostly in profile and three-quarter view from behind:
+    // eye sockets, brow ridge, the dip between the eyes, cheekbones with a hollow under
+    // them, the mouth area pushed forward, the crease under the lower lip and the chin
+    const ax = Math.abs(x), wf = sstep(0.1, 0.55, s);
+    const ex = ax - 0.031, ey = y - 0.066;
+    let dz = -0.0075 * Math.exp(-(ex * ex) / 0.00022 - (ey * ey) / 0.00012);
+    dz += 0.003 * gauss(y, 0.086, 0.007) * gauss(ax, 0.027, 0.022);
+    dz -= 0.002 * gauss(y, 0.068, 0.009) * gauss(ax, 0, 0.011);
+    dz += 0.004 * gauss(y, -0.01, 0.017) * gauss(ax, 0, 0.024);
+    dz -= 0.0022 * gauss(y, -0.0285, 0.0055) * gauss(ax, 0, 0.02);
+    dz += 0.0042 * gauss(y, -0.043, 0.01) * gauss(ax, 0, 0.017);
+    const ck = gauss(y, 0.036, 0.014) * gauss(ax, 0.052, 0.014);
+    dz += 0.0035 * ck; x *= 1 + 0.035 * ck * wf;
+    dz -= 0.0025 * gauss(y, 0.004, 0.014) * gauss(ax, 0.05, 0.013);
+    z += dz * wf;
   }
   return out.set(x, y, z);
 }
+// front surface of the face at height y and half breadth x (for parts laid on it)
+function faceZ(x, y) {
+  let lo = 0, hi = Math.PI / 2;
+  for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (headPt(y, m, _n1).x > x) lo = m; else hi = m; }
+  return headPt(y, (lo + hi) / 2, _n1).z;
+}
 const _n1 = new V3(), _n2 = new V3(), _n3 = new V3();
 function headNormal(y, a, out) {
-  if (y >= HEAD_TOP - 0.0005) return out.set(0, 1, 0);
-  headPt(y, a, _n1); headPt(Math.min(HEAD_TOP - 1e-4, y + 0.003), a, _n2); headPt(y, a + 0.03, _n3);
-  return out.crossVectors(_n2.sub(_n1), _n3.sub(_n1)).normalize();
+  if (y >= HEAD_TOP - 0.0003) return out.set(0, 1, 0);
+  // near the crown there is no room to step upward: step down and turn the result round
+  const up = y + 0.003 < HEAD_TOP - 0.0003;
+  headPt(y, a, _n1); headPt(up ? y + 0.003 : y - 0.003, a, _n2); headPt(y, a + 0.03, _n3);
+  out.crossVectors(_n2.sub(_n1), _n3.sub(_n1)).normalize();
+  return up ? out : out.negate();
 }
 
-function headSkinParts(o) {
-  const rows = [-0.0562, -0.055, -0.048, -0.038, -0.027, -0.014, 0.0, 0.013, 0.026, 0.04, 0.054, 0.066, 0.078, 0.09, 0.106, 0.126, 0.148, 0.165, HEAD_TOP];
-  const seg = 22, p = new V3();
+function headSkinParts(o, style) {
+  const rows = [-0.0562, -0.055, -0.05, -0.044, -0.037, -0.03, -0.023, -0.016, -0.009, -0.002, 0.006, 0.015, 0.025, 0.036, 0.047, 0.057, 0.066, 0.074, 0.082, 0.09, 0.1, 0.113, 0.128, 0.145, 0.16, 0.171, HEAD_TOP];
+  const seg = 32, p = new V3();
   const parts = [];
+  // dark hair shows through as a shadow on the skin just below the hairline (short hairs at
+  // the nape and temples), so the hair does not end in a cut edge
+  const line = HAIRLINES[style] || HAIRLINES.short;
+  const hc = new THREE.Color(o.hair), dark = sstep(0.45, 0.15, (hc.r + hc.g + hc.b) / 3);
   parts.push(grid(seg, rows.length - 1, (u, v, i, j) => {
     if (j === 0) return { p: [0, rows[0], 0.0705], uv: [u * 0.5, 0] };
-    headPt(rows[j], Math.PI / 2 + u * TAU, p);
-    // soft shading: under the jaw and in the eye sockets
-    const sh = 1 - 0.1 * sstep(-0.02, -0.054, p.y) * sstep(0.1, 0.02, p.z);
-    return { p: [p.x, p.y, p.z], uv: [u * 0.5, rows[j] + 0.07], c: [sh, sh * 0.97, sh * 0.955] };
+    // columns are packed toward the face (2.3× denser at the front than at the back)
+    const uw = u - 0.09 * Math.sin(u * TAU);
+    headPt(rows[j], Math.PI / 2 + uw * TAU, p);
+    const phi = Math.abs(((uw * 360 + 180) % 360) - 180);
+    const root = dark * sstep(0.016, 0.0, keyed(line, phi) - p.y) * (phi > 84 && phi < 118 ? 0.4 : 1) * (phi < 60 ? 0.45 : 1);
+    const ax = Math.abs(p.x);
+    // soft shading: under the jaw, in the eye sockets, beside the nose; a little colour on the cheeks
+    let sh = 1 - 0.26 * sstep(-0.026, -0.054, p.y) * sstep(0.105, 0.03, p.z);
+    sh -= 0.1 * Math.exp(-Math.pow((ax - 0.031) / 0.014, 2) - Math.pow((p.y - 0.066) / 0.009, 2)) * (p.z > 0.05 ? 1 : 0);
+    sh -= 0.06 * gauss(ax, 0.016, 0.006) * gauss(p.y, 0.03, 0.014) * (p.z > 0.05 ? 1 : 0);
+    const blush = 0.045 * gauss(ax, 0.05, 0.016) * gauss(p.y, 0.022, 0.018) * (p.z > 0.02 ? 1 : 0);
+    sh *= 1 - 0.42 * root;
+    return { p: [p.x, p.y, p.z], uv: [u * 0.5, rows[j] + 0.07], c: [sh, sh * (0.97 - blush), sh * (0.955 - blush)] };
   }));
-  // nose: leans forward from the bridge to the tip
+  // nose: leans forward from the bridge to the tip, widening into the wings
   {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.36, 0, 0));
     const R = (t, rx, rz, cz) => ({ p: new V3(0, 0.077, 0.0935).add(new V3(0, -t, cz).applyQuaternion(q)), q, rx, rz, n: 2.2 });
-    parts.push(loft([R(0, 0.006, 0.005, 0), R(0.02, 0.0064, 0.0068, 0.0005), R(0.04, 0.0088, 0.009, 0.0005), R(0.052, 0.0135, 0.011, -0.002), R(0.059, 0.0145, 0.0095, -0.0055), R(0.063, 0.0095, 0.006, -0.009)], { seg: 6, col: [1, 0.95, 0.93] }));
+    parts.push(loft([R(0, 0.006, 0.005, 0), R(0.02, 0.0064, 0.0068, 0.0005), R(0.04, 0.0088, 0.009, 0.0005), R(0.05, 0.0125, 0.0108, -0.0015), R(0.057, 0.0142, 0.0098, -0.005), R(0.0625, 0.0098, 0.006, -0.009)], { seg: 8, col: [1, 0.95, 0.93] }));
   }
-  // lips; eyes sit in shadow: a dark almond under a lid
-  parts.push(ball(0, -0.0088, 0.0948, 0.0205, 0.0036, 0.0075, { seg: 6, rows: 3, col: [0.93, 0.72, 0.69] }));
-  parts.push(ball(0, -0.0148, 0.0938, 0.018, 0.0046, 0.0075, { seg: 6, rows: 3, col: [0.95, 0.76, 0.73] }));
+  // lips: two tapered rolls laid on the face, the lower one fuller
+  for (const [y, ry, rz, col, w] of [[-0.0082, 0.0036, 0.0046, [0.9, 0.69, 0.66], 0.0235], [-0.0152, 0.0044, 0.0052, [0.94, 0.73, 0.7], 0.021]]) {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) { const x = lerp(-w, w, i / 8); pts.push(new V3(x, y - 0.0012 * Math.pow(Math.abs(x) / w, 2), faceZ(Math.abs(x), y) - 0.0018)); }
+    parts.push(sweep(pts, (i, t) => { const e = Math.pow(Math.sin(t * Math.PI), 0.7); return [Math.max(0.0006, ry * e), Math.max(0.0006, rz * e)]; }, { seg: 6, side: new V3(0, 1, 0), col }));
+  }
+  // eyes sit in shadow: a dark almond under a lid
   for (const sx of [-1, 1]) {
     parts.push(ball(sx * 0.031, 0.0652, 0.0872, 0.0128, 0.0046, 0.005, { seg: 8, rows: 3, col: [0.2, 0.14, 0.12] }));
     parts.push(xf(ball(0, 0, 0, 0.0148, 0.0036, 0.0058, { seg: 6, rows: 2, col: [0.86, 0.8, 0.78] }), M4(sx * 0.031, 0.0702, 0.0878, 0.25, 0, -sx * 0.06)));   // upper lid
@@ -511,7 +559,7 @@ function earPart() {
   const rows = [  // [r, side]  side 0 = front face, 1 = back
     [0.0, 0], [0.3, 0], [0.52, 0], [0.7, 0], [0.86, 0], [0.97, 0], [1.0, 0.5], [0.93, 1], [0.62, 1], [0.3, 1],
   ];
-  const seg = 10;
+  const seg = 14;
   return grid(seg, rows.length - 1, (u, v, i, j) => {
     const [r, side] = rows[j];
     const th = u * TAU, c = Math.cos(th), s = Math.sin(th);     // 0 front, π/2 top, π back, 3π/2 lobe
@@ -548,64 +596,96 @@ const HAIRLINES = {
   bun: [[0, 0.142], [30, 0.139], [50, 0.124], [64, 0.096], [75, 0.07], [82, 0.068], [89, 0.094], [100, 0.099], [112, 0.094], [124, 0.058], [142, 0.03], [180, 0.016]],
   kid: [[0, 0.098], [30, 0.095], [52, 0.088], [66, 0.074], [76, 0.058], [84, 0.06], [91, 0.08], [100, 0.083], [112, 0.076], [124, 0.046], [142, 0.016], [180, 0.002]],
 };
-// thickness at the crown / sides / hairline edge, extra lift at the front top, strand contrast
+// thickness at the crown / sides / hairline edge, extra lift at the front top, strand
+// contrast, sheen, rag: how uneven the hairline is (1 = locks up to 13 mm at the nape),
+// swept: combed back toward a bun (strands run front to back instead of out from the crown)
 const HAIR_STYLE = {
-  short: { top: 0.012, side: 0.0085, edge: 0.004, quiff: 0.008, jitter: 0.14, streak: 0.5, sheen: 0.35 },
-  grey: { top: 0.006, side: 0.0065, edge: 0.003, quiff: 0.0, jitter: 0.12, streak: 0.2, sheen: 0.1 },
-  bun: { top: 0.0075, side: 0.0075, edge: 0.0035, quiff: 0.002, jitter: 0.06, streak: 0.5, sheen: 0.45 },
-  kid: { top: 0.014, side: 0.012, edge: 0.008, quiff: 0.003, jitter: 0.1, streak: 0.5, sheen: 0.35 },
+  short: { top: 0.012, side: 0.0085, edge: 0.004, quiff: 0.008, jitter: 0.14, streak: 0.5, sheen: 0.35, rag: 0.55 },
+  grey: { top: 0.006, side: 0.0065, edge: 0.003, quiff: 0.0, jitter: 0.12, streak: 0.2, sheen: 0.1, rag: 0.6 },
+  bun: { top: 0.0105, side: 0.0085, edge: 0.0032, quiff: 0.0015, jitter: 0.05, streak: 0.42, sheen: 0.4, rag: 1, swept: true },
+  kid: { top: 0.014, side: 0.012, edge: 0.008, quiff: 0.003, jitter: 0.1, streak: 0.5, sheen: 0.35, rag: 0.8 },
 };
+// how far single locks hang below the hairline, by angle from the front: a slightly uneven
+// line at the forehead, sideburns, nothing over the ears, loose locks at the nape
+const RAG = [[0, 0.0022], [55, 0.0022], [66, 0.006], [79, 0.0045], [86, 0], [118, 0], [128, 0.01], [150, 0.013], [180, 0.012]];
 function keyed(keys, x) {
   let i = 0;
   while (i < keys.length - 2 && x > keys[i + 1][0]) i++;
   const a = keys[i], b = keys[i + 1], t = clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
   return lerp(a[1], b[1], t * t * (3 - 2 * t));
 }
+// Where a bun sits (head frame) and which way it points.
+function bunSpec(o) {
+  const low = o.build === 'elder-f';
+  // elders: a low bun at the nape; otherwise a fuller one high on the back of the crown
+  const y = low ? 0.05 : 0.13, c = new V3(), n = new V3();
+  headPt(y, -Math.PI / 2, c); headNormal(y, -Math.PI / 2, n);
+  if (!low) n.set(0, n.y + 0.25, n.z).normalize();       // a high bun tips up a little
+  return { c: c.addScaledVector(n, 0.009), n, k: low ? 0.8 : 1 };      // c: on the surface of the hair
+}
 function hairParts(style, seed, o) {
   const line = HAIRLINES[style] || HAIRLINES.short, st = HAIR_STYLE[style] || HAIR_STYLE.short;
   const R = rng(seed);
-  const seg = 24, rowsT = [0, 0.13, 0.27, 0.42, 0.58, 0.74, 0.89, 1.0];
-  const jit = [], str = [];
-  for (let i = 0; i < seg; i++) { jit.push(1 + (R() - 0.5) * st.jitter); str.push(1 + st.streak * (R() * 1.6 - 0.6)); }
-  jit.push(jit[0]); str.push(str[0]);
+  const seg = 56, nr = 12;
+  const jit = [], str = [], lock = [];
+  for (let i = 0; i < seg; i++) { jit.push(1 + (R() - 0.5) * st.jitter); str.push(1 + st.streak * (R() * 1.6 - 0.6)); lock.push(R()); }
+  jit.push(jit[0]); str.push(str[0]); lock.push(lock[0]);
+  const bun = style === 'bun' ? bunSpec(o) : null;
+  const w1 = R() * TAU, w2 = R() * TAU, w3 = R() * TAU;
+  // uneven but closed round the head (the grid's seam is at the middle of the forehead)
+  const wave = (u) => 0.5 + 0.25 * Math.sin(u * TAU * 3 + w1) + 0.15 * Math.sin(u * TAU * 7 + w2) + 0.1 * Math.sin(u * TAU * 13 + w3);
   const p = new V3(), n = new V3();
   const parts = [];
-  parts.push(grid(seg, rowsT.length, (u, v, i, j) => {
+  parts.push(grid(seg, nr + 1, (u, v, i, j) => {
     const a = Math.PI / 2 + u * TAU;
-    let phi = Math.abs(((u * 360 + 180) % 360) - 180);
-    const yl = keyed(line, phi);
-    const last = j === rowsT.length;                 // closing row tucked onto the scalp
-    const t = last ? 1 : rowsT[j];
-    const y = lerp(HEAD_TOP, yl, Math.pow(t, 1.75));    // even spacing along the curve of the skull
+    const phi = Math.abs(((u * 360 + 180) % 360) - 180);
+    // every other column ends lower: the hairline breaks up into locks instead of a cut edge
+    const yl = keyed(line, phi) - keyed(RAG, phi) * st.rag * (0.62 * wave(u) + (i % 2 ? 0.38 * lock[i] : 0));
+    const last = j === nr + 1;                        // closing row tucked onto the scalp
+    const t = last ? 1 : j / nr;
+    const y = lerp(HEAD_TOP, yl, Math.pow(t, 1.75));     // even spacing along the curve of the skull
     headPt(y, a, p); headNormal(y, a, n);
     const front = Math.max(0, Math.cos(phi * Math.PI / 180));
     let th = lerp(st.top, st.side, sstep(0.05, 0.6, t));
     th += st.quiff * front * front * sstep(0.75, 0.25, Math.abs(t - 0.45) * 2);
+    if (bun) th += 0.006 * bun.k * Math.exp(-p.distanceToSquared(bun.c) / (0.06 * 0.06));    // gathered up toward the bun
     th = lerp(th, st.edge, sstep(0.7, 1, t)) * (j === 0 ? 1 : lerp(jit[i], 1, sstep(0.6, 1, t)));
     if (last) th = -0.0012;
-    const k = (j === 0 ? 0.94 : str[i]) * (1 + st.sheen * sstep(0.1, 0.3, t) * sstep(0.62, 0.38, t)) * (1 - 0.1 * sstep(0.6, 1, t)) * (last ? 0.7 : 1);
-    return { p: [p.x + n.x * th, p.y + n.y * th + (last ? 0.002 : 0), p.z + n.z * th], uv: [u * 0.6, t * 0.2], c: [k, k, k] };
+    const px = p.x + n.x * th, py = p.y + n.y * th + (last ? 0.002 : 0), pz = p.z + n.z * th;
+    if (st.swept) {
+      // strands run over the head from the forehead and temples to the back: v follows the
+      // angle about the ear-to-ear axis, u the angle away from the midline
+      const dy = py - 0.062, dz = pz + 0.012;
+      let th2 = Math.atan2(dy, dz); if (th2 < -Math.PI / 2) th2 += TAU;
+      const psi = Math.asin(clamp(px / Math.hypot(px, dy, dz), -1, 1));
+      const k = (1 + st.streak * (vnoise(psi * 11 + 40, seed & 255) * 1.3 - 0.55) + 0.12 * (vnoise(psi * 37 + th2 * 3, 7) - 0.5))
+        * (1 + st.sheen * gauss(th2, 1.95, 0.28)) * (1 - 0.12 * sstep(0.75, 1, t)) * (last ? 0.7 : 1);
+      return { p: [px, py, pz], uv: [0.3 + psi * 0.085, th2 * 0.09], c: [k, k, k] };
+    }
+    const k = lerp(0.97, str[i], sstep(0.04, 0.4, t)) * (1 + st.sheen * sstep(0.0, 0.3, t) * sstep(0.62, 0.38, t)) * (1 - 0.1 * sstep(0.6, 1, t)) * (last ? 0.7 : 1);
+    return { p: [px, py, pz], uv: [u * 0.6, t * 0.2], c: [k, k, k] };
   }));
-  if (style === 'bun') {
-    const low = o.build === 'elder-f';
-    // elders: a low bun at the nape; otherwise a fuller one high on the back of the crown
-    const c = low ? [0, 0.058, -0.112] : [0, 0.138, -0.093];
-    const r = low ? [0.043, 0.036, 0.036] : [0.05, 0.041, 0.043];
-    const b = grid(10, 6, (u, v) => {
-      const th = v * Math.PI, ph = u * TAU, s = Math.sin(th);
-      const k = (low ? 0.8 : 1.0) + (low ? 0.2 : 0.5) * Math.sin(u * TAU * 5 + v * 5);           // twisted strands
-      return { p: [c[0] + r[0] * s * Math.cos(ph), c[1] + r[1] * Math.cos(th), c[2] + r[2] * s * Math.sin(ph)], uv: [u * 0.3, v * 0.1], c: [k, k, k] };
-    });
-    const turn = M4(0, 0, 0, low ? 0.5 : -0.75, 0, 0).premultiply(M4(...c)).multiply(M4(-c[0], -c[1], -c[2]));
-    parts.push(xf(b, turn));
-    // hair tie round the base of the bun (lighter on dark hair, darker on grey)
-    const ring = [], tk = low ? 0.5 : 2.3;
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; ring.push(new V3(c[0] + Math.cos(a) * r[0] * 0.74, c[1] - r[1] * 0.72, c[2] + Math.sin(a) * r[2] * 0.74)); }
-    parts.push(xf(sweep(ring, () => [0.0055, 0.0055], { seg: 4, closed: true, side: new V3(0, 1, 0), col: [tk, tk * 0.92, tk * 0.85] }), turn));
+  if (bun) {
+    // the bun: one rope of hair coiled 1¾ turns inward and upward, its end tucked into the middle
+    const e1 = new V3(1, 0, 0), e2 = new V3().crossVectors(bun.n, e1).normalize();
+    const pts = [], N = 30, K = bun.k;
+    for (let i = 0; i <= N; i++) {
+      const q = i / N, ang = 2.2 + q * 1.75 * TAU, rr = lerp(0.03, 0.004, Math.pow(q, 0.85)) * K;
+      const h = (0.006 + 0.026 * sstep(0, 0.8, q) - 0.012 * sstep(0.9, 1, q)) * K;
+      pts.push(bun.c.clone().addScaledVector(e1, Math.cos(ang) * rr).addScaledVector(e2, Math.sin(ang) * rr).addScaledVector(bun.n, h));
+    }
+    const coil = sweep(pts, (i, t) => { const r = lerp(0.02, 0.0135, t) * K * (0.7 + 0.3 * sstep(0, 0.12, t)); return [r, r * 0.92]; }, { seg: 8, side: bun.n.clone() });
+    const w = 9;       // vertices per ring
+    for (let v = 0; v < coil.col.length / 3; v++) {
+      const along = Math.floor(v / w) / (N + 2), around = (v % w) / 8;
+      const k = 0.78 + 0.42 * vnoise(around * 8 + along * 5, 3) + 0.2 * gauss(around, 0.5, 0.18);
+      coil.col[v * 3] = coil.col[v * 3 + 1] = coil.col[v * 3 + 2] = k;
+    }
+    parts.push(coil);
   }
   // eyebrows
   const bk = style === 'grey' ? 1.0 : 0.8;
-  for (const sx of [-1, 1]) parts.push(xf(ball(0, 0, 0, 0.0165, 0.0032, 0.0045, { seg: 6, rows: 2, col: [bk, bk, bk] }), M4(sx * 0.032, 0.0815, 0.0975, 0, sx * 0.22, -sx * 0.1)));
+  for (const sx of [-1, 1]) parts.push(xf(ball(0, 0, 0, 0.0165, 0.0032, 0.0045, { seg: 6, rows: 2, col: [bk, bk, bk] }), M4(sx * 0.032, 0.0815, 0.0985, 0, sx * 0.22, -sx * 0.1)));
   return parts;
 }
 
@@ -614,13 +694,15 @@ function glassesParts() {
   const z = 0.1095;
   for (const sx of [-1, 1]) {
     const rim = [];
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * TAU, x = sx * 0.0335 + spow(Math.cos(a), 0.8) * 0.0225;
+    for (let i = 0; i < 20; i++) {
+      const a = i / 20 * TAU, x = sx * 0.0335 + spow(Math.cos(a), 0.8) * 0.0225;
       rim.push(new V3(x, 0.0665 + spow(Math.sin(a), 0.8) * 0.0185, z - Math.abs(x) * 0.1 + 0.003));
     }
     parts.push(sweep(rim, () => [0.0017, 0.0014], { seg: 4, closed: true, side: new V3(0, 0, 1) }));
-    const tpl = [new V3(sx * 0.056, 0.074, z - 0.003), new V3(sx * 0.0685, 0.076, 0.08), new V3(sx * 0.0765, 0.079, 0.04), new V3(sx * 0.0795, 0.083, 0.004), new V3(sx * 0.079, 0.079, -0.016), new V3(sx * 0.0775, 0.064, -0.029), new V3(sx * 0.076, 0.05, -0.033)];
-    parts.push(sweep(tpl, (i) => [i > 3 ? 0.0019 : 0.0013, i > 3 ? 0.0017 : 0.002], { seg: 4, side: new V3(1, 0, 0) }));
+    // temple arm: from the hinge straight back outside the hair at the temple, then down behind the ear
+    const tpl = [new V3(sx * 0.056, 0.0735, z - 0.003), new V3(sx * 0.064, 0.0745, z - 0.007), new V3(sx * 0.0745, 0.0765, 0.082), new V3(sx * 0.0835, 0.079, 0.046), new V3(sx * 0.0872, 0.0815, 0.014),
+      new V3(sx * 0.0858, 0.0815, -0.008), new V3(sx * 0.0822, 0.074, -0.022), new V3(sx * 0.0795, 0.06, -0.031), new V3(sx * 0.078, 0.047, -0.034)];
+    parts.push(sweep(tpl, (i) => [i > 4 ? 0.0019 : 0.0013, i > 4 ? 0.0017 : 0.0021], { seg: 4, side: new V3(1, 0, 0) }));
   }
   parts.push(sweep([new V3(-0.0115, 0.072, z + 0.0015), new V3(-0.005, 0.0765, z + 0.003), new V3(0.005, 0.0765, z + 0.003), new V3(0.0115, 0.072, z + 0.0015)], () => [0.0015, 0.0013], { seg: 4, side: new V3(0, 0, 1) }));
   return parts;
@@ -648,6 +730,9 @@ export function makePerson(o) {
   // RepeatWrapping; UVs are in metres, so set texture.repeat to 1 / tile size in metres and
   // keep it a multiple of 10 so the seams close)
   if (o.maps) for (const k of Object.keys(M)) if (o.maps[k]) M[k].map = o.maps[k];
+  // Hair that only the room's own lamp reaches goes pitch black on the far side; a trace of
+  // its own colour stands in for the light bounced off walls and shoulders.
+  M.hair.emissive.copy(M.hair.color).multiplyScalar(lerp(0.3, 0.07, sstep(0.05, 0.4, (M.hair.color.r + M.hair.color.g + M.hair.color.b) / 3)));    // less for grey hair, which the dim room light already shows
   M.skin.envMapIntensity = 0.35; M.top.envMapIntensity = 0.3; M.bottom.envMapIntensity = 0.3; M.hair.envMapIntensity = 0.5;
   const P = {};
   const root = new THREE.Group();
@@ -684,7 +769,7 @@ export function makePerson(o) {
   P.head = head;
   const hs = new THREE.Matrix4().makeScale(b.head, b.head, b.head).setPosition(0, -0.008, 0);    // sits a touch low on the neck
   const style = o.hairStyle || 'short';
-  mesh(head, M.skin, headSkinParts(o).map((p) => xf(p, hs)));
+  mesh(head, M.skin, headSkinParts(o, style).map((p) => xf(p, hs)));
   mesh(head, M.hair, hairParts(style, (o.hair ^ 0x9e37) + style.length, o).map((p) => xf(p, hs)));
   if (o.glasses) {
     const gm = new THREE.MeshStandardMaterial({ color: o.glassesColor || 0x2a2420, metalness: 0.5, roughness: 0.35, vertexColors: true });

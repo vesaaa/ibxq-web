@@ -3,7 +3,7 @@
 // animal at a time and only built the first time it appears, everything pauses in room mode.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { rng, TEX, Batch, clamp, smooth, lerp } from './util.js';
-import { HW, HD, RIDGE } from './house.js';
+import { HW, HD, RIDGE, F2, PLANTERS } from './house.js';
 
 export const WEATHERS = { clear: 0.7, wind: 0.2, rain: 0.1 };
 export function pickWeather(forced) {
@@ -45,7 +45,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   const low = quality === 'low';
   // garden lamp positions (built further down). Plants near a lamp get a warm lift in their
   // instance colour instead of a real light: free at run time.
-  const LAMPS = [[1.3, HD + 2.6], [3.4, HD + 4.4], [-4.9, HD + 2.4], [-HW - 1.5, -1.0], [HW + 2.9, 1.4], [HW + 2.9, -4.6], [-2.6, -HD - 1.8], [2.8, -HD - 2.0]];
+  const LAMPS = [[1.9, HD + 2.6], [4.0, HD + 4.4], [-5.8, HD + 2.6], [-HW - 1.7, -1.0], [HW + 4.4, 1.6], [HW + 4.4, -6.6], [-2.6, -HD - 2.0], [2.9, -HD - 2.2]];
   const lampLift = (x, y, z, reach = 2.6) => {
     let k = 0;
     for (const [lx, lz] of LAMPS) { const d = Math.hypot(x - lx, y - 0.5, z - lz); k = Math.max(k, Math.max(0, 1 - d / reach)); }
@@ -149,12 +149,32 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   // ---------- ground ----------
   {
     const gm = new THREE.MeshStandardMaterial({ map: TEX.gravel, bumpMap: TEX.gravel, bumpScale: 2.5, roughness: weather === 'rain' ? 0.45 : 0.95, color: 0xa9a49e });
-    const g = new THREE.PlaneGeometry(26, 24);
-    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 24);
-    const gravel = new THREE.Mesh(g, gm);
-    gravel.rotation.x = -Math.PI / 2; gravel.position.set(0, 0.002, 1);
-    gravel.receiveShadow = true;
-    root.add(gravel);
+    // Gravel only where people walk: an apron round the house and the forecourt to the
+    // south. The rest of the plot is lawn.
+    const GB = new Batch();
+    const pave = (x0, x1, z0, z1) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0));
+      GB.add(g, gm, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition((x0 + x1) / 2, 0.004, (z0 + z1) / 2));
+    };
+    pave(-HW - 1.5, HW + 4.6, -HD - 1.5, HD);
+    pave(-HW - 2.6, HW + 3.4, HD, HD + 8.6);
+    for (const m of GB.build(root, { receiveShadow: true })) m.matrixAutoUpdate = false;
+    {
+      // lawn: mown stripes and blade noise drawn once on a canvas
+      const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n;
+      const cx = cv.getContext('2d'), im = cx.createImageData(n, n), d = im.data;
+      for (let i = 0; i < n * n; i++) {
+        const u = i % n, v = (i / n) | 0;
+        const k = 0.78 + R() * 0.34 + ((u >> 6) & 1) * 0.07 + Math.sin(u * 0.9 + v * 0.37) * 0.04;
+        d[i * 4] = 70 * k; d[i * 4 + 1] = 104 * k; d[i * 4 + 2] = 52 * k; d[i * 4 + 3] = 255;
+      }
+      cx.putImageData(im, 0, 0);
+      const lt = new THREE.CanvasTexture(cv); lt.colorSpace = THREE.SRGBColorSpace; lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(160 / 6, 160 / 6); lt.anisotropy = 8;
+      const turf = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ map: lt, roughness: 1, color: 0x9fac92 }));
+      turf.rotation.x = -Math.PI / 2; turf.position.set(-0.5, -0.002, -0.5); turf.receiveShadow = true;
+      root.add(turf);
+    }
     // lawn / dark meadow beyond, darker toward the edge
     const lm = new THREE.MeshStandardMaterial({ color: 0x2c3a26, roughness: 1 });
     const lawn = new THREE.Mesh(new THREE.CircleGeometry(140, 48), lm);
@@ -176,13 +196,13 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0xffb070, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); root.add(m); return m;
   };
-  pool(-1.4, HD + 1.9, 7.0, 5.0, 0.5);
-  pool(HW + 2.0, -1.6, 5.0, 7.0, 0.45);
-  pool(2.0, -HD - 1.2, 3.4, 2.6, 0.25);
-  pool(2.6, HD + 1.2, 3.6, 3.0, 0.35);     // porch lamp
+  pool(-1.9, HD + 1.9, 8.4, 5.0, 0.5);
+  pool(HW + 2.2, -2.8, 6.0, 7.4, 0.45);
+  pool(2.9, -HD - 1.2, 3.4, 2.6, 0.25);
+  pool(3.4, HD + 1.3, 4.2, 3.2, 0.4);      // porch lamp and step lights
 
   // ---------- low stone garden wall (west + north) ----------
-  const wallPts = [[-9.5, 8.5], [-9.5, -9.5], [7.5, -9.5]];
+  const wallPts = [[-13.5, 11.5], [-13.5, -12.5], [12, -12.5]];
   for (let i = 0; i < wallPts.length - 1; i++) {
     const [ax, az] = wallPts[i], [bx, bz] = wallPts[i + 1];
     const len = Math.hypot(bx - ax, bz - az), ry = -Math.atan2(bz - az, bx - ax);
@@ -190,6 +210,13 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     B.box(len + 0.5, 0.08, 0.5, M.stone, (ax + bx) / 2, 0.89, (az + bz) / 2, ry);
   }
   out.wallPath = wallPts.map(([x, z]) => new THREE.Vector3(x, 0.93, z));
+  // stone kerb where gravel meets lawn
+  {
+    const a0 = -HW - 1.5, a1 = HW + 4.6, n0 = -HD - 1.5, f0 = -HW - 2.6, f1 = HW + 3.4, s1 = HD + 8.6, k = 0.12;
+    const run = (ax, az, bx, bz) => B.box(Math.abs(bx - ax) + k, 0.07, Math.abs(bz - az) + k, M.stone, (ax + bx) / 2, 0.03, (az + bz) / 2);
+    run(a0, n0, a1, n0); run(a0, n0, a0, HD); run(a1, n0, a1, HD);
+    run(f0, HD, a0, HD); run(f1, HD, a1, HD); run(f0, HD, f0, s1); run(f1, HD, f1, s1); run(f0, s1, f1, s1);
+  }
 
   // boulder by the maple
   {
@@ -204,13 +231,13 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     }
     g.computeVertexNormals();
     { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.4, uv.getY(i) * 1.2); }
-    B.add(g, M.boulder, new THREE.Matrix4().makeTranslation(-5.2, 0.2, 6.4));
+    B.add(g, M.boulder, new THREE.Matrix4().makeTranslation(-7.1, 0.2, 8.6));
   }
   B.build(root, { receiveShadow: false });
 
   // ---------- Japanese maple (south-west) ----------
   {
-    const base = new THREE.Vector3(-6.6, 0, 4.6);
+    const base = new THREE.Vector3(-8.4, 0, 6.9);
     const bark = new THREE.MeshStandardMaterial({ color: 0x3a2e28, roughness: 0.9 });
     const branches = new Batch();
     const tips = [];
@@ -263,12 +290,19 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   // ---------- shrubs around the foundation + yard ----------
   {
     const spots = [];
-    const S = (x, z, r) => spots.push([x, z, r]);
-    for (let z = -4.2; z <= 4.2; z += 1.4) S(-HW - 0.9, z, 0.5 + R() * 0.2);
-    S(-HW + 0.2, HD + 0.9, 0.55); S(-2.0, HD + 0.9, 0.45); S(-0.3, HD + 0.85, 0.4);
-    S(HW + 0.7, HD - 0.5, 0.6); S(HW + 0.8, 2.4, 0.5);
-    for (let x = -3; x <= 3; x += 1.5) if (Math.abs(x) > 1.9) S(x, -HD - 1.0, 0.5);
-    S(-7.8, 2.0, 0.7); S(-8.4, -3.5, 0.8); S(-6.5, -7.5, 0.7); S(5.5, -7.8, 0.75); S(7.2, 5.0, 0.7); S(-3.8, 7.4, 0.55); S(5.4, 7.0, 0.6);
+    // S(x, z, radius, base height, blooms): blooms picks a flower colour set, 0 = none
+    const S = (x, z, r, y = 0, fl = 0) => spots.push([x, z, r, y, fl]);
+    for (let z = -5.4; z <= 5.4; z += 1.35) S(-HW - 0.9, z, 0.5 + R() * 0.2, 0, Math.abs(z) < 1 ? 2 : 0);
+    S(-HW + 0.25, HD + 0.9, 0.5, 0, 1); S(-3.2, HD + 0.85, 0.4, 0, 1); S(-1.6, HD + 0.85, 0.42, 0, 3); S(0.1, HD + 0.85, 0.4, 0, 1);
+    S(HW + 0.7, HD - 0.5, 0.6); S(HW + 0.8, 3.6, 0.5, 0, 2); S(HW + 0.8, 1.0, 0.45, 0, 2);
+    for (let x = -3.4; x <= 4.4; x += 1.3) if (Math.abs(x) > 1.9) S(x, -HD - 1.0, 0.5, 0, x > 0 ? 3 : 0);
+    S(-11.0, 2.0, 0.75); S(-12.0, -4.5, 0.85); S(-9.5, -10.8, 0.75, 0, 2); S(7.5, -11.0, 0.8); S(10.8, 7.5, 0.75, 0, 3); S(-5.6, 12.0, 0.6); S(8.2, 11.0, 0.65);
+    S(-9.6, 7.6, 0.5, 0, 1); S(-7.4, 5.4, 0.45, 0, 3); S(-6.3, 9.3, 0.4, 0, 1);      // round the maple and the boulder
+    S(HW + 4.6, -3.0, 0.5, 0, 1); S(HW + 4.5, -0.6, 0.42, 0, 3); S(HW + 4.6, -5.2, 0.45, 0, 2);   // garden side of the terrace
+    // planted boxes and pots on the house
+    for (const x of PLANTERS.balcony) { S(x - 0.3, HD + 1.47, 0.3, F2 + 0.62, 1); S(x + 0.32, HD + 1.47, 0.28, F2 + 0.62, 3); }
+    S(4.22, HD + 0.5, 0.42, 0.9); S(1.93, HD + 0.48, 0.3, 0.78, 2);
+    for (const z of PLANTERS.deck) S(HW + 3.22, z, 0.4, 0.83, 1);
     const per = low ? 6 : 9;
     const n = spots.length * per;
     const mat = addSway(new THREE.MeshStandardMaterial({
@@ -278,14 +312,14 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), c = new THREE.Color();
     let k = 0;
-    for (const [x, z, r] of spots) {
+    for (const [x, z, r, y0] of spots) {
       const shape = 0.7 + R() * 0.9;      // low mound … upright bush
       for (let i = 0; i < per; i++) {
         // upright cards fanned around the centre, each a little off-axis and at its own height
         // upright cards fanned around the centre; each has its own size, lean and roll so the
         // clump gets an irregular outline instead of a clipped ball
         const a = (i / per) * Math.PI + R() * 0.5, d = r * R() * 0.8, hgt = r * (0.55 + R() * 0.9) * shape;
-        const p = new THREE.Vector3(x + Math.cos(a * 2.3) * d, hgt * 0.5 + R() * r * 0.2, z + Math.sin(a * 2.3) * d);
+        const p = new THREE.Vector3(x + Math.cos(a * 2.3) * d, y0 + hgt * 0.5 + R() * r * 0.2, z + Math.sin(a * 2.3) * d);
         q.setFromEuler(new THREE.Euler((R() - 0.5) * 0.7, a, (R() - 0.5) * 1.4, 'YXZ'));
         sc.set(r * (1.1 + R() * 1.1), hgt * (1.2 + R() * 0.5), 1);
         m.compose(p, q, sc);
@@ -297,6 +331,28 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     }
     mesh.castShadow = true;
     root.add(mesh);
+
+    // Blooms on some of the bushes: small faceted beads in four colourways, one instanced
+    // mesh. This is where the garden gets its colour.
+    const SETS = [null, [0xf4efe4, 0xf7e9d2, 0xe9e2d0], [0xeaa6b6, 0xf2c4cc, 0xd98aa0], [0xb8a4dc, 0xd3c6ec, 0x9c8fd0]];
+    const fs = spots.filter((sp) => sp[4]);
+    const nPer = low ? 14 : 28;
+    const blooms = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), fs.length * nPer);
+    let b = 0;
+    for (const [x, z, r, y0, fl] of fs) {
+      for (let i = 0; i < nPer; i++) {
+        const a = R() * Math.PI * 2, rr = r * (0.25 + R() * 0.75), h = r * (0.55 + R() * 0.75) * (1 - 0.35 * (rr / r) * (rr / r));
+        const p = new THREE.Vector3(x + Math.cos(a) * rr, y0 + h, z + Math.sin(a) * rr);
+        q.setFromEuler(new THREE.Euler(R() * 3, R() * 3, 0));
+        const s = 0.02 + R() * 0.022;
+        m.compose(p, q, sc.set(s * 1.2, s * 0.85, s * 1.2));
+        blooms.setMatrixAt(b, m);
+        const lift = 0.62 + lampLift(p.x, p.y, p.z, 3.2) * 0.9;
+        blooms.setColorAt(b, c.setHex(SETS[fl][i % 3]).multiplyScalar(lift));
+        b++;
+      }
+    }
+    root.add(blooms);
   }
 
   // ---------- background woods ----------

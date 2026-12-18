@@ -111,6 +111,11 @@ function start() {
   const porch = new THREE.PointLight(0xffb673, 2.6, 6, 2);
   porch.position.copy(house.lampSpot);
   scene.add(porch);
+  // the lantern on the terrace table: a glow sprite, no light
+  {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffb870, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sp.position.copy(house.lantern); sp.scale.setScalar(1.5); scene.add(sp);
+  }
   // Everything indoors must receive the shadow of the shell, or the afterglow would shine
   // straight through the roof onto furniture and people.
   R.root.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) o.receiveShadow = true; });
@@ -144,8 +149,10 @@ function start() {
   const hitTargets = ORDER.flatMap((id) => ROOMS[id].hit);
 
   // ---------- UI ----------
+  // The outside view carries no captions on people: the house is there to be explored.
+  // `?labels=1` brings the window labels back for a look.
   const labelsEl = $('#labels');
-  for (const id of ORDER) {
+  for (const id of (Q.get('labels') === '1' ? ORDER : [])) {
     const p = PRODUCTS[id];
     const b = document.createElement('button');
     b.className = 'label'; b.type = 'button';
@@ -170,15 +177,17 @@ function start() {
   const fade = $('#fade');
 
   // ---------- orbit (outside) ----------
-  const target = new THREE.Vector3(0, 3.7, 0);
-  const orbit = { theta: -0.72, phi: 0.2, r: 24, vt: 0, vp: 0 };
-  const LIM = { phiMin: THREE.MathUtils.degToRad(4), phiMax: THREE.MathUtils.degToRad(55), rMin: 15, rMax: 38 };
+  const target = new THREE.Vector3(0.8, 4.3, 0);
+  // Opening view: from the south-east, low and near eye level. It shows the entrance with the
+  // letters, the long east side with the terrace, and the dormer, so the house reads wide.
+  const orbit = { theta: 0.8, phi: 0.075, r: 28, vt: 0, vp: 0 };
+  const LIM = { phiMin: THREE.MathUtils.degToRad(4), phiMax: THREE.MathUtils.degToRad(55), rMin: 17, rMax: 44 };
   function fitRadius() {
     const a = camera.aspect;
     camera.fov = a < 0.8 ? 52 : 40;
     const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const need = Math.max(7.2 / (halfH * Math.min(a, 1.5)), 6.5 / halfH);
-    LIM.rMax = Math.max(38, need * 1.35);
+    const need = Math.max(10.5 / (halfH * Math.min(a, 1.5)), 10.0 / halfH);
+    LIM.rMax = Math.max(44, need * 1.35);
     return clamp(need, LIM.rMin, LIM.rMax);
   }
   function orbitPose(o, outPos) {
@@ -369,9 +378,9 @@ function start() {
     if (mode !== 'outside' || e.pointerType === 'touch') return;
     const id = pick(e);
     if (id !== hoverId) {
-      if (hoverId) ROOMS[hoverId].label.classList.remove('hot');
+      if (hoverId) ROOMS[hoverId].label?.classList.remove('hot');
       hoverId = id;
-      if (id) ROOMS[id].label.classList.add('hot');
+      if (id) ROOMS[id].label?.classList.add('hot');
       canvas.style.cursor = id ? 'pointer' : '';
     }
   }
@@ -520,6 +529,21 @@ function makePlaid() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
+// Lit curtain seen from outside: pleats, brighter low down where the lamp is.
+function makeDrape() {
+  const w = 128, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data;
+  for (let i = 0; i < w * h; i++) {
+    const u = (i % w) / w, v = ((i / w) | 0) / h;
+    const pleat = 0.78 + 0.22 * Math.sin(u * Math.PI * 2 * 9 + Math.sin(v * 5) * 0.4);
+    const lamp = Math.exp(-((u - 0.62) ** 2 * 7 + (v - 0.68) ** 2 * 5));
+    const k = pleat * (0.42 + 0.3 * v + 0.55 * lamp), gap = Math.abs(u - 0.5) < 0.012 ? 0.55 : 1;
+    d[i * 4] = Math.min(255, 255 * k * gap); d[i * 4 + 1] = Math.min(255, 235 * k * gap); d[i * 4 + 2] = Math.min(255, 205 * k * gap); d[i * 4 + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 function makePrint() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 180;
   const x = c.getContext('2d');
@@ -550,6 +574,8 @@ function makeMaterials(weather) {
     boulder: S({ map: TEX.stone, bumpMap: TEX.stone, bumpScale: 3, color: 0x8f8b86, roughness: 0.95 }),
     stoneDark: S({ map: TEX.stone, color: 0x9a948a, roughness: wet ? 0.5 : 0.95 }),
     oak: W({ map: TEX.oak, roughness: 0.6, color: 0xe9dccb }),
+    cedar: W({ map: TEX.oak, roughness: 0.7, color: 0xcf9c6c }),
+    wash: new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0xffb070, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
     oakDark: W({ map: TEX.walnut, color: 0xffffff, roughness: 0.5 }),
     oakDoor: W({ map: TEX.oak, color: 0xe2b27c, roughness: 0.5 }),
     deck: W({ map: TEX.oak, color: 0xb08a66, roughness: wet ? 0.4 : 0.8 }),
@@ -594,7 +620,7 @@ function makeMaterials(weather) {
     bookC: S({ color: 0xc4b089, roughness: 0.8 }),
     sail: S({ color: 0xd45a30, side: THREE.DoubleSide, roughness: 0.8 }),
     leafStem: S({ color: 0x3d5a2a }),
-    curtainGlow: new THREE.MeshBasicMaterial({ color: 0xa8743f, side: THREE.DoubleSide }),
+    curtainGlow: new THREE.MeshBasicMaterial({ map: makeDrape(), color: 0xc98a4c, side: THREE.DoubleSide }),
     sheer: S({ color: 0xf2e2c6, emissive: 0xb88550, emissiveIntensity: 0.75, transparent: true, opacity: 0.82, side: THREE.DoubleSide, roughness: 1 }),
     paperLantern: new THREE.MeshBasicMaterial({ color: 0xffd9a3, toneMapped: false }),
     curtain: S({ map: TEX.linen, color: 0xfff4e2, roughness: 1, side: THREE.DoubleSide, emissive: 0x7a5630, emissiveIntensity: 0.55 }),

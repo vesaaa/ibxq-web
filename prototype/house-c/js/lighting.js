@@ -10,7 +10,7 @@
 // into a dim warm fill, and the rooms' own point lights do the rest. The same patch adds a
 // cheap contact darkening at the wall base and under the eaves outdoors.
 import * as THREE from '../../../vendor/three.module.min.js';
-import { HW, HD, T, F1, EAVE, TANP } from './house.js';
+import { HW, HD, T, F1, EAVE, TANP, DORMER } from './house.js';
 
 const f = (v) => v.toFixed(3);
 
@@ -25,7 +25,7 @@ export function installZoneLighting() {
   float hzRoof = ${f(EAVE)} + ( ${f(HW)} - hzX ) * ${f(TANP)};                 // roof underside
   float hzMain = step( hzX, ${f(HW - T + 0.03)} ) * step( hzZ, ${f(HD - T + 0.03)} ) * step( ${f(F1 - 0.3)}, hzP.y ) * step( hzP.y, hzRoof + 0.04 );
   float hzBay = step( hzX, 1.72 ) * step( hzP.z, ${f(-HD + 0.3)} ) * step( ${f(-HD - 0.82)}, hzP.z ) * step( 3.7, hzP.y ) * step( hzP.y, 6.1 );
-  float hzDormer = step( 1.9, hzP.x ) * step( hzP.x, 3.42 ) * step( -0.77, hzP.z ) * step( hzP.z, 1.37 ) * step( 6.4, hzP.y ) * step( hzP.y, 8.95 );
+  float hzDormer = step( ${f(DORMER.xBack - 0.1)}, hzP.x ) * step( hzP.x, ${f(DORMER.xFront + 0.02)} ) * step( -0.77, hzP.z ) * step( hzP.z, 1.37 ) * step( 6.4, hzP.y ) * step( hzP.y, 8.95 );
   float hzIn = max( hzMain, max( hzBay, hzDormer ) );
   float hzNear = step( hzX, ${f(HW + 0.7)} ) * step( hzZ, ${f(HD + 0.7)} );
   float hzBase = mix( 0.62, 1.0, smoothstep( 0.0, 1.3, hzP.y ) );
@@ -56,7 +56,7 @@ export function buildLights(scene, renderer, quality) {
   const s = glow.shadow;
   s.mapSize.setScalar(quality === 'low' ? 1024 : 2048);
   const c = s.camera;
-  c.left = -13; c.right = 13; c.top = 13; c.bottom = -9; c.near = 4; c.far = 60;
+  c.left = -15; c.right = 15; c.top = 14; c.bottom = -10; c.near = 4; c.far = 64;
   c.updateProjectionMatrix();
   s.bias = -0.0006; s.normalBias = 0.035; s.radius = 2.5;
   const base = { hemi: hemi.intensity, glow: glow.intensity };

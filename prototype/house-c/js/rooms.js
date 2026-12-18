@@ -2,7 +2,11 @@
 // room-mode camera, and a small behaviour loop that makes person and product interact.
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Batch, worldUV, TEX, clamp, smooth, photoTex } from './util.js';
-import { F1, F2, F3, HW, HD, PITCH, roofY } from './house.js';
+import { F1, F2, F3, HW as HWN, HD as HDN, PITCH, roofY, ROOM_SHIFT, DORMER, OPEN, sideU, sideMatrix } from './house.js';
+// The room blocks below are written in the coordinates of the first, 8 x 10 m house; each
+// block is then moved out with its outside wall by ROOM_SHIFT (see enter()). HWN / HDN are
+// the real half sizes, used for the shared floors and partitions.
+const HW = 4, HD = 5;
 import { makePerson, poseSeated, poseCrossLegged, poseKneeling } from './people.js';
 import { makeTV, makeLaptop, makeIPad, makeFlip, labReport, folderLabel } from './screens.js';
 
@@ -17,10 +21,28 @@ export const ROOM_CAMS = {
   vitatome: { pos: V(1.77, F1 + 1.5, -1.02), target: V(2.48, F1 + 0.83, -1.54), fov: 36 },
 };
 
+for (const [id, c] of Object.entries(ROOM_CAMS)) {
+  const [sx, sz] = ROOM_SHIFT[id];
+  c.pos.x += sx; c.pos.z += sz; c.target.x += sx; c.target.z += sz;
+}
+
 export function buildRooms(scene, M, quality) {
   const rooms = {};
-  const B = new Batch();
-  const root = new THREE.Group(); root.name = 'rooms'; scene.add(root);
+  const mainB = new Batch();
+  const mainRoot = new THREE.Group(); mainRoot.name = 'rooms'; scene.add(mainRoot);
+  // enter(id): everything the helpers add from here on is moved by that room's shift.
+  // Geometry still goes into the one shared batch, so this costs no draw calls.
+  let B = mainB, root = mainRoot;
+  const enter = (id) => {
+    const [sx, sz] = ROOM_SHIFT[id];
+    const T = new THREE.Matrix4().makeTranslation(sx, 0, sz);
+    root = new THREE.Group(); root.position.set(sx, 0, sz); mainRoot.add(root);
+    B = {
+      add: (geo, mat, m) => mainB.add(geo, mat, m ? T.clone().multiply(m) : T),
+      box: (w, h, d, mat, x, y, z, ry, rx, rz) => mainB.box(w, h, d, mat, x + sx, y, z + sz, ry, rx, rz),
+    };
+  };
+  const leave = () => { B = mainB; root = mainRoot; };
   const box = (w, h, d, mat, x, y, z, ry = 0, rx = 0, rz = 0) => B.box(w, h, d, mat, x, y, z, ry, rx, rz);
   const cyl = (r0, r1, h, mat, x, y, z, seg = 16) => B.add(new THREE.CylinderGeometry(r0, r1, h, seg), mat, new THREE.Matrix4().makeTranslation(x, y, z));
   const floor = (x0, x1, z0, z1, y, mat = M.planks) => {
@@ -53,7 +75,7 @@ export function buildRooms(scene, M, quality) {
     set(pm.top, top === 'knit' ? TEX.knit : TEX.cloth, 1.5, top === 'knit' ? 2.2 : 0.8);
     set(pm.bottom, TEX.cloth, 1.5, 0.8);
     set(pm.hair, TEX.hair, 2.1, 1.6);
-    if (pm.hair) pm.hair.roughness = 0.48;
+    if (pm.hair) { pm.hair.roughness = 0.48; pm.hair.emissiveMap = TEX.hair; }      // the strands stay readable on the side the lamp does not reach
   };
   // pleated curtain panel; axis 'x' hangs along x (in front of a north/south wall), 'z' along z
   const curtain = (axis, a0, a1, at, y0, y1) => {
@@ -79,23 +101,25 @@ export function buildRooms(scene, M, quality) {
   };
   const ball = (r, mat, x, y, z, sy = 1, seg = 12) => B.add(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 4)).scale(1, sy, 1), mat, new THREE.Matrix4().makeTranslation(x, y, z));
 
-  // ============ partitions shared by all rooms ============
+  // ============ partitions shared by all rooms (real coordinates) ============
   // ground floor
-  wallZ(1.2, -HW + 0.25, HW - 0.25, F1, C1);                 // living | dining
-  wallX(1.0, 1.2, HD - 0.25, F1, C1);                          // living | hall
-  wallX(-0.5, -HD + 0.25, 1.2, F1, C1);                        // dining | utility
+  wallZ(2.4, -HWN + 0.25, HWN - 0.25, F1, C1);                 // living | hall and dining
+  wallX(1.0, 2.4, HDN - 0.25, F1, C1);                         // living | entrance hall
+  wallX(0.5, -HDN + 0.25, 2.4, F1, C1);                        // dining | utility
   // first floor
-  wallZ(-1.8, -HW + 0.25, HW - 0.25, F2, C2);                  // study/bed | child
-  wallX(-1.2, -1.8, HD - 0.25, F2, C2);                        // study | south room
-  wallZ(2.0, -1.2, HW - 0.25, F2, C2);                         // south room | east bedroom
-  wallX(-2.25, -HD + 0.25, -1.8, F2, C2);                      // closet | child
-  wallX(2.25, -HD + 0.25, -1.8, F2, C2);                       // child | east bedroom
-  floor(-HW + 0.25, HW - 0.25, -HD + 0.25, HD - 0.25, F1);
-  floor(-HW + 0.25, HW - 0.25, -HD + 0.25, HD - 0.25, F2);
-  floor(-HW + 0.25, HW - 0.25, -HD + 0.25, HD - 0.25, F3, M.planksPale);
+  wallZ(-1.8, -HWN + 0.25, -2.2, F2, C2);                      // study | landing
+  wallZ(-3.0, -HWN + 0.25, HWN - 0.25, F2, C2);                // landing | child and bedrooms
+  wallX(-2.2, -1.8, HDN - 0.25, F2, C2);                       // study | south room
+  wallZ(3.2, -2.2, HWN - 0.25, F2, C2);                        // south room | east bedroom
+  wallX(-2.25, -HDN + 0.25, -3.0, F2, C2);                     // closet | child
+  wallX(2.25, -HDN + 0.25, -3.0, F2, C2);                      // child | east bedroom
+  floor(-HWN + 0.25, HWN - 0.25, -HDN + 0.25, HDN - 0.25, F1);
+  floor(-HWN + 0.25, HWN - 0.25, -HDN + 0.25, HDN - 0.25, F2);
+  floor(-HWN + 0.25, HWN - 0.25, -HDN + 0.25, HDN - 0.25, F3, M.planksPale);
 
   // ============ 1. Living room · grandpa · VsTV ============
   {
+    enter('vstv');
     const tv = makeTV();
     const tz = 3.05, ty = F1 + 1.5;
     const TW = 1.88, TH = 1.058;                    // 85-inch panel
@@ -175,7 +199,7 @@ export function buildRooms(scene, M, quality) {
     box(0.9, 0.66, 0.03, M.oak, -1.6, F1 + 1.62, 1.275);
     box(0.82, 0.58, 0.012, M.print, -1.6, F1 + 1.62, 1.292);
     curtain('x', -3.46, -2.95, HD - 0.37, F1 + 0.03, F1 + 2.68);
-    curtain('x', 0.14, 0.66, HD - 0.37, F1 + 0.03, F1 + 2.68);
+    curtain('x', 1.14, 1.56, HD - 0.37, F1 + 0.03, F1 + 2.68);
     const l = light(-1.5, F1 + 1.95, 4.15, 0xffc48a, 8.5, 8);
     const tvGlow = light(-3.0, ty, tz, 0x8fb0d0, 1.6, 3.2);
     const P = makePerson({ top: 0x8a7458, bottom: 0x6f6a62, hair: 0xb8b4ad, hairStyle: 'grey', skin: 0xd3a487, glasses: true, cardigan: true, build: 'elder-m', handR: 'remote', handL: { pose: 'relaxed', roll: 0.3 } });
@@ -233,6 +257,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ 2. Dining · mom · Vitatome ============
   {
+    enter('vitatome');
     const tx = 2.7, tz = -1.7;      // close to the east doors, so she reads from outside
     box(0.95, 0.05, 2.1, M.oak, tx, F1 + 0.74, tz);
     for (const [dx, dz] of [[-0.4, -0.95], [0.4, -0.95], [-0.4, 0.95], [0.4, 0.95]]) box(0.06, 0.72, 0.06, M.oak, tx + dx, F1 + 0.36, tz + dz);
@@ -293,9 +318,7 @@ export function buildRooms(scene, M, quality) {
     bulb.position.set(tx, F1 + 1.78, tz); root.add(bulb);
     glowSprite(tx, F1 + 1.74, tz, 0.8, 0xffc27a, 0.45);
     const l = light(tx, F1 + 1.7, tz, 0xffcf9c, 7, 7);
-    // utility room behind frosted glass: just a warm glow plane
-    const fr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), M.curtainGlow);
-    fr.rotation.y = Math.PI / 2; fr.position.set(-HW + 0.55, 1.95, -3.1); root.add(fr);
+    // (the frosted and curtained windows get their glow planes at the end of this file)
     const P = makePerson({ top: 0xe6dccb, bottom: 0x4c5466, hair: 0x2e231c, hairStyle: 'bun', skin: 0xe0b297, glasses: true, sleeve: 'long', build: 'adult-f', handR: 'phone', handL: { pose: 'flat', roll: 0.2 } });
     dress(P, 'knit');
     const g = P.root;
@@ -349,6 +372,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ 3. Study · dad · VsTerm ============
   {
+    enter('vsterm');
     const dz = -1.8;
     box(1.95, 0.04, 0.66, M.oak, -2.6, F2 + 0.74, dz + 0.36);
     box(0.04, 0.72, 0.6, M.oak, -3.55, F2 + 0.36, dz + 0.36);
@@ -435,6 +459,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ 4. Child's room · CloudRoam on iPad ============
   {
+    enter('cloudroam');
     box(0.95, 0.35, 1.9, M.fabricCream, -1.7, F2 + 0.18, -3.6);
     box(0.95, 0.08, 1.9, M.oak, -1.7, F2 + 0.02, -3.6);
     box(1.6, 0.012, 1.2, M.rugKid, 0.2, F2 + 0.006, -3.3);
@@ -464,23 +489,41 @@ export function buildRooms(scene, M, quality) {
     root.add(glider);
     const l = light(0.1, F2 + 2.2, -3.2, 0xffbd85, 5, 6);
     const pad = makeIPad();
-    const P = makePerson({ top: 0x76826f, bottom: 0x62636b, hair: 0x1a1512, hairStyle: 'kid', skin: 0xe3b79c, scale: 0.7, build: 'child', handR: 'hold', handL: 'hold' });
+    const P = makePerson({ top: 0x76826f, bottom: 0x62636b, hair: 0x1a1512, hairStyle: 'kid', skin: 0xe3b79c, shoe: 0xcfcac0, scale: 0.7, build: 'child', handR: 'hold', handL: 'hold' });   // shoe colour = socks: nobody wears shoes on the window seat
     dress(P, 'knit');
     const g = P.root;
     g.position.set(0.8, seatY + 0.15, -HD - 0.32); g.rotation.y = -Math.PI / 2;
     poseCrossLegged(P.P);
     P.P.spine.rotation.x = 0.12;
-    // hands on the iPad's side edges, fingers behind it, thumbs on the bezel (spine frame;
-    // the iPad's centre, tilt and size are the ones set just below)
-    P.handAt('R', [-0.157, 0.246, 0.407], [1, 0, 0], [0, 0.84, -0.54], [-0.5, -1, -0.3]);
-    P.handAt('L', [0.277, 0.246, 0.407], [-1, 0, 0], [0, 0.84, -0.54], [0.5, -1, -0.3]);
     const ipad = new THREE.Group();
     ipad.add(new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.18, 0.008), M.black));
     const ps = new THREE.Mesh(new THREE.PlaneGeometry(0.236, 0.168), pad.mat);
     ps.position.z = 0.0045; ipad.add(ps);
-    ipad.position.set(0.06, 0.28, 0.42); ipad.rotation.set(1.0, Math.PI, 0); ipad.scale.setScalar(1 / 0.7);
-    const ipadHolder = new THREE.Group(); ipadHolder.add(ipad);
+    ipad.rotation.set(1.0, Math.PI, 0); ipad.scale.setScalar(1 / 0.7);
+    // The iPad and both hands move as one. The hands are placed from the iPad's own frame
+    // (spine coordinates: centre, normal toward the face, u to the child's left, v to the top
+    // edge) and placed again whenever the child steers by turning it about its normal:
+    // palms behind the side edges, fingers flat on the back, thumbs wrapped onto the bezel.
+    const padHW = 0.125 / 0.7, padC = V(0.035, 0.28, 0.42);
+    const padN = V(0, Math.sin(1.0), -Math.cos(1.0)), padU0 = V(1, 0, 0), padV0 = V(0, Math.cos(1.0), Math.sin(1.0));
+    const padU = V(0, 0, 0), padV = V(0, 0, 0), padW = V(0, 0, 0), padF = V(0, 0, 0);
+    const padHint = { L: [1, -0.7, -0.3], R: [-1, -0.7, -0.3] };
+    const ipadHolder = new THREE.Group(); ipadHolder.position.copy(padC); ipadHolder.add(ipad);
     P.P.spine.add(ipadHolder);
+    const holdPad = (psi) => {
+      const c = Math.cos(psi), sn = Math.sin(psi);
+      padU.copy(padU0).multiplyScalar(c).addScaledVector(padV0, -sn);
+      padV.copy(padV0).multiplyScalar(c).addScaledVector(padU0, sn);
+      ipadHolder.quaternion.setFromAxisAngle(padN, psi);
+      for (const side of ['L', 'R']) {
+        const k = side === 'L' ? 1 : -1;
+        // wrists below the lower corners, 3 cm outside the edge; fingers run inward and up at 45°
+        padW.copy(padC).addScaledVector(padU, k * (padHW + 0.03)).addScaledVector(padV, -0.1).addScaledVector(padN, -0.027);
+        padF.copy(padU).multiplyScalar(-k * 0.697).addScaledVector(padV, 0.717);
+        P.handAt(side, padW, padF, padN, padHint[side]);
+      }
+    };
+    holdPad(0);
     root.add(g);
     glowSprite(0.4, seatY + 0.55, -HD - 0.32, 0.6, 0x9fc8ff, 0.25);
     let bounce = 0, nextBounce = 6;
@@ -494,7 +537,7 @@ export function buildRooms(scene, M, quality) {
         const steer = Math.sin(t * 0.9) * 0.1 + Math.sin(t * 2.3) * 0.035;
         S.spine.rotation.z = steer;
         S.spine.rotation.x = 0.12 + Math.sin(t * 0.5) * 0.03;
-        ipadHolder.rotation.z = steer * 1.3;
+        holdPad(-steer * 0.9);
         S.head.rotation.z = -steer * 0.5;
         S.head.rotation.x = 0.35;
         nextBounce -= dt;
@@ -506,6 +549,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ 5. Attic shrine · grandma · HomeAltar ============
   {
+    enter('homealtar');
     // tatami platform under the dormer
     box(2.4, 0.3, 2.2, M.tatami, 2.2, F3 + 0.15, 0.3);
     // low oak altar table on two slab legs
@@ -513,8 +557,9 @@ export function buildRooms(scene, M, quality) {
     for (const dx of [-0.42, 0.42]) box(0.07, 0.25, 0.4, M.oak, 2.2 + dx, F3 + 0.425, -0.52);
     // exposed rafters under the east slope
     for (const z of [-2.4, -1.58, -0.86, 1.46, 2.2, 3.0]) {
-      const x0 = 0.35, x1 = z > -0.8 && z < 1.4 ? 1.95 : 3.7, len = (x1 - x0) / Math.cos(PITCH), xm = (x0 + x1) / 2;
-      box(len, 0.13, 0.07, M.oak, xm, roofY(xm) - 0.09, z, 0, 0, -PITCH);
+      // rafters follow the real roof, so they are placed in real coordinates
+      const x0 = 0.35, x1 = z > DORMER.z0 - 0.05 && z < DORMER.z1 + 0.05 ? DORMER.xBack - 0.05 : HWN - 0.3, len = (x1 - x0) / Math.cos(PITCH), xm = (x0 + x1) / 2;
+      mainB.box(len, 0.13, 0.07, M.oak, xm, roofY(xm) - 0.09, z, 0, 0, -PITCH);
     }
     const altar = makeFlip('altar-1.jpg', 'altar-2.jpg');
     const tab = new THREE.Group();
@@ -584,6 +629,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ the other windows: curtains and soft glow ============
   {
+    enter('south');
     // south first-floor room behind the balcony: sheer curtains, a paper lantern
     const cur = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2.45), M.sheer);
     cur.position.set(0.9, F2 + 1.3, HD - 0.4); root.add(cur);
@@ -592,11 +638,18 @@ export function buildRooms(scene, M, quality) {
     const lan = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), M.paperLantern);
     lan.position.set(0.9, F2 + 2.1, 3.6); root.add(lan);
     glowSprite(0.9, F2 + 2.1, 3.6, 1.0, 0xffc27a, 0.4);
-    // east bedroom curtain
-    const c2 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.5), M.curtainGlow);
-    c2.rotation.y = -Math.PI / 2; c2.position.set(HW - 0.35, F2 + 1.6, -1.55); root.add(c2);
+    // every window without a room behind it: a warm plane just inside the glass
+    leave();
+    for (const side of ['S', 'N', 'E', 'W']) for (const o of OPEN[side]) {
+      if (!(o.frost || o.blind || o.curtain)) continue;
+      let a = sideU(side, o.h0), b = sideU(side, o.h1);
+      if (a > b) [a, b] = [b, a];
+      mainB.add(new THREE.PlaneGeometry(b - a + 0.3, o.v1 - o.v0 + 0.3), M.curtainGlow,
+        sideMatrix(side).multiply(new THREE.Matrix4().makeTranslation((a + b) / 2, (o.v0 + o.v1) / 2, -0.14)));
+    }
   }
 
+  leave();
   const meshes = B.build(root, { castShadow: false, receiveShadow: false });
   return { rooms, root, meshes };
 }
