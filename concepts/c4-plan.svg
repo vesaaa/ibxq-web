@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" stroke-linecap="round" stroke-linejoin="round" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">
+<title>IBXQ · 晚风天台 · 首页平面与镜头</title>
+<desc>从菜架旁进入，绕至沙发空位。右下为手机布局。</desc>
+<metadata id="render-prompt" xml:lang="en"><![CDATA[Use case: stylized-concept. Create a single beautifully art-directed LANDSCAPE horizontal 3:2 image, an immersive software studio homepage hero illustration showing the whole miniature world in one fixed high oblique isometric view. The five specified focal objects must all be clearly visible, large, distinct silhouettes. Rich in intimate signs of everyday use, inviting and beautifully made, gentle restrained colors. Strictly NO text, NO lettering or numbers, no glyphs or writing even on screens or props, no signage, logos, brands, watermark or UI overlay, no labels, no panels, no border. All paper and screen details are purely pictorial. No neon. Genuine finely detailed isometric PIXEL ART miniature 3D world, crisp visible square pixel clusters, pixel stair-step edges, intricate old-school game environment art, no outlines around image, no smooth vector, no photorealism. Full bleed cinematic horizontal frame. At apricot sunset, one expansive lived-in flat concrete city rooftop in East Asia, a few stepped terraces above a distant hazy lilac urban skyline softly receding in the background. Reserve quiet peach sky upper left corner. Five distinct life-size objects well separated and readable on this one rooftop connected by footpaths. (1) back left: navy server rack with colorful patch cables, open laptop and a technician under a striped metal canopy by a mast. (2) back right: handsome very large yellow and white delta hang glider with metal control bar and pilot near the high takeoff edge. (3) lower left: mint green family health records corner with a very prominent big open medical folder with red heart pulse graphic, pristine blank colored file folders, stethoscope on a desk, older person and child. (4) foreground center: rooftop TV night, big freestanding widescreen flat television facing us displaying a pure textless scenic picture of lush green hills and a waterfall, neighbors on a mustard sofa seen from behind watching the TV, stools, watermelon, small tea table, patterned mat. (5) mid right by parapet: simple minimalist unadorned small vermilion Chinese shrine with a tiled roof, gold figurine, incense sticks and plain round lamps. Rich yet restrained pixel art microdetails, hanging laundry, water tank, plumbing, potted vegetables, orange cat, warm lit windows below roof edge. Dusty lavender, sun faded jade green, warm apricot, soft brick, dappled long shadows. NO sports court on rooftop, no streets, no holograms, no text. Important: absolutely all surfaces pristine and blank, especially solid unmarked red shrine lintel and lamps, no text-like decoration, no scribbles, no small lines on papers, no symbols apart from the single heart on a solid file cover. No billboard. Zoom out enough to show a little more sky and clean space in upper left. Landscape 3:2.]]></metadata>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10L2 5Z" fill="#BE4825"/>
+</marker>
+</defs>
+<rect x="0" y="0" width="1200" height="800" rx="0" fill="#FCFAF5" stroke="none" stroke-width="1.6"/>
+<text x="36" y="55" font-size="30" text-anchor="start" fill="#BE4825" font-weight="700">04</text>
+<text x="97" y="54" font-size="26" text-anchor="start" fill="#243B40" font-weight="650">晚风天台</text>
+<text x="272" y="53" font-size="18" text-anchor="start" fill="#587073" font-weight="500">Rooftop at Dusk</text>
+<text x="1164" y="51" font-size="16" text-anchor="end" fill="#587073" font-weight="550">IBXQ    /    首页空间与镜头</text>
+<path d="M36 78 H1164 M940 104 V749 M36 744 H914" stroke="#587073" stroke-width="1" fill="none" />
+<text x="48" y="154" font-size="46" text-anchor="start" fill="#243B40" font-weight="700">IBXQ</text>
+<text x="50" y="183" font-size="18" text-anchor="start" fill="#243B40" font-weight="500">Indie Build × Quality</text>
+<text x="51" y="210" font-size="13" text-anchor="start" fill="#587073" font-weight="500">标题  /  口号</text>
+<text x="901" y="133" font-size="14" text-anchor="end" fill="#243B40" font-weight="500">中  /  EN</text>
+<text x="966" y="133" font-size="18" text-anchor="start" fill="#243B40" font-weight="600">全景俯视示意</text>
+<path d="M971 172 h43" stroke="#243B40" stroke-width="1.6" fill="none" />
+<ellipse cx="971" cy="172" rx="4" ry="4" fill="#243B40" stroke="none" stroke-width="2"/>
+<text x="1029" y="177" font-size="15" text-anchor="start" fill="#243B40" font-weight="500">标签锚点</text>
+<path d="M971 210 h43" stroke="#FCFAF5" stroke-width="7" fill="none" />
+<path d="M971 210 h43" stroke="#BE4825" stroke-width="3.3" fill="none" stroke-dasharray="7 8" marker-end="url(#arr)"/>
+<text x="1029" y="215" font-size="15" text-anchor="start" fill="#243B40" font-weight="500">VsTV 镜头</text>
+<text x="965" y="250" font-size="13" text-anchor="start" fill="#587073" font-weight="500">从菜架旁进入，绕至沙发空位</text>
+<path d="M965 276 H1165" stroke="#587073" stroke-width="1" fill="none" />
+<text x="966" y="310" font-size="16" text-anchor="start" fill="#243B40" font-weight="600">手机竖屏  /  390 px</text>
+<text x="38" y="775" font-size="14" text-anchor="start" fill="#587073" font-weight="500">桌面全景     /     产品名与物件均可点按</text>
+<text x="913" y="775" font-size="14" text-anchor="end" fill="#243B40" font-weight="550">场景控制     /     天色  ·  日落  /  入夜</text>
+<text x="1066" y="775" font-size="14" text-anchor="middle" fill="#587073" font-weight="500">独立取景，无需拖动</text>
+<path d="M124 294 H437 V199 H845 V415 H879 V641 H644 V694 H127Z" stroke="#243B40" stroke-width="2" fill="#DFE8E3" />
+<path d="M114 280 H427 V185 H835 V401 H869 V627 H634 V680 H114Z" stroke="#243B40" stroke-width="2" fill="#FCFAF5" />
+<path d="M114 427 H427 V337 H835 M634 428 V627 M427 280 V185" stroke="#587073" stroke-width="1.6" fill="none" />
+<rect x="125" y="290" width="288" height="125" rx="2" fill="#EDF1EC" stroke="#587073" stroke-width="1.6"/>
+<rect x="444" y="197" width="377" height="128" rx="1" fill="#EDF1EC" stroke="#587073" stroke-width="1.6"/>
+<path d="M493 338 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 347 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 356 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 365 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 374 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 383 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<path d="M493 392 h73" stroke="#587073" stroke-width="1.3" fill="none" />
+<rect x="126" y="445" width="209" height="172" rx="4" fill="#EDF1EC" stroke="#587073" stroke-width="1.6"/>
+<rect x="670" y="418" width="158" height="158" rx="4" fill="#EDF1EC" stroke="#587073" stroke-width="1.6"/>
+<rect x="367" y="442" width="234" height="194" rx="2" fill="#F4E9D3" stroke="#587073" stroke-width="1.6"/>
+<rect x="380" y="451" width="208" height="173" rx="1" fill="#FCFAF5" stroke="#587073" stroke-width="1.6"/>
+<g transform="translate(144 654) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(187 654) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(230 654) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(273 654) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(694 601) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(741 601) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<g transform="translate(788 601) rotate(0) scale(1)">
+<rect x="-12" y="-8" width="24" height="20" rx="4" fill="#F4E9D3" stroke="#587073" stroke-width="1"/>
+<path d="M0 0 v-13 q-18 2 -18 -16 q16 0 18 16 q2 -16 18 -16 q0 18 -18 16" stroke="#587073" stroke-width="1.5" fill="#DFE8E3" />
+</g>
+<ellipse cx="476" cy="242" rx="24" ry="24" fill="#DFE8E3" stroke="#587073" stroke-width="2"/>
+<ellipse cx="476" cy="242" rx="18" ry="18" fill="#FCFAF5" stroke="#587073" stroke-width="1"/>
+<path d="M477 266 v23 h-26 V342" stroke="#587073" stroke-width="4" fill="none" />
+<g transform="translate(259 353) rotate(0) scale(1)">
+<rect x="-48" y="-43" width="57" height="84" rx="4" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<rect x="-42" y="-36" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="-30" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 -30h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="-18" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="-12" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 -12h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="0" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="6" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 6h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="18" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="24" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 24h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-9" y="-13" width="63" height="41" rx="3" fill="#243B40" stroke="#243B40" stroke-width="1.6"/>
+<path d="M2 -2 l9 8 -9 8 M17 15 h14" stroke="#FCFAF5" stroke-width="2.5" fill="none" />
+<path d="M-9 29 H54 L44 41 H-20Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+</g>
+<g transform="translate(650 261) rotate(0) scale(1.28)">
+<path d="M-70 3 L0 -39 L70 3 L0 -5Z" stroke="#243B40" stroke-width="2.5" fill="#F4E9D3" />
+<path d="M-38 -1 L0 -39 L38 -1 M0 -5 L-14 26 H14 L0 -5 M0 -4 V9" stroke="#243B40" stroke-width="2" fill="none" />
+<ellipse cx="0" cy="12" rx="5" ry="5" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-57 35 q-18 -8 -5 -15 q4 -17 21 -6 q10 -3 14 10 M26 28 q6 -17 17 -11 q12 -8 17 4 q16 2 9 12" stroke="#587073" stroke-width="1.7" fill="none" />
+</g>
+<g transform="translate(230 530) rotate(0) scale(1)">
+<rect x="-47" y="-27" width="94" height="58" rx="6" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<rect x="-37" y="-42" width="74" height="60" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<path d="M0 10 C-48 -16 -12 -42 0 -23 C12 -42 48 -16 0 10Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<path d="M-31 -9 H-9 L-4 -16 L2 -4 L7 -10 H31" stroke="#243B40" stroke-width="2" fill="none" />
+<rect x="-48" y="12" width="96" height="24" rx="4" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<path d="M-10 22 H10" stroke="#243B40" stroke-width="2" fill="none" />
+</g>
+<g transform="translate(748 491) rotate(0) scale(1)">
+<path d="M-57 -24 Q-26 -25 0 -46 Q26 -25 57 -24 L44 -15 H-44Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<rect x="-39" y="-15" width="78" height="51" rx="1" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<path d="M-30 -15 V32 M30 -15 V32 M-12 25 L-16 5 M0 25 V0 M12 25 L16 5" stroke="#243B40" stroke-width="2" fill="none" />
+<path d="M-20 19 H20 Q18 34 0 34 Q-18 34 -20 19Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<rect x="-50" y="34" width="100" height="8" rx="1" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+</g>
+<g transform="translate(480 520) rotate(0) scale(1.23)">
+<rect x="-62" y="-39" width="124" height="65" rx="3" fill="#FCFAF5" stroke="#BE4825" stroke-width="3"/>
+<path d="M-55 17 L-23 -15 L-8 1 L11 -12 L48 18 M-44 26 L-49 32 M44 26 L49 32" stroke="#BE4825" stroke-width="2" fill="none" />
+<rect x="-40" y="44" width="80" height="25" rx="8" fill="#F4E9D3" stroke="#BE4825" stroke-width="2"/>
+<path d="M-30 45 V57 H30 V45" stroke="#BE4825" stroke-width="1.7" fill="none" />
+</g>
+<path d="M301 238 L272 307" stroke="#FCFAF5" stroke-width="5" fill="none" />
+<path d="M301 238 L272 307" stroke="#243B40" stroke-width="1.6" fill="none" />
+<ellipse cx="272" cy="307" rx="4" ry="4" fill="#243B40" stroke="#FCFAF5" stroke-width="1.3"/>
+<rect x="232" y="220" width="138" height="36" rx="6" fill="#FCFAF5" stroke="#243B40" stroke-width="1.5"/>
+<text x="301" y="244" font-size="17" text-anchor="middle" fill="#243B40" font-weight="600">VsTerm 终端</text>
+<path d="M665 138 L654 212" stroke="#FCFAF5" stroke-width="5" fill="none" />
+<path d="M665 138 L654 212" stroke="#243B40" stroke-width="1.6" fill="none" />
+<ellipse cx="654" cy="212" rx="4" ry="4" fill="#243B40" stroke="#FCFAF5" stroke-width="1.3"/>
+<rect x="574" y="120" width="182" height="36" rx="6" fill="#FCFAF5" stroke="#243B40" stroke-width="1.5"/>
+<text x="665" y="144" font-size="17" text-anchor="middle" fill="#243B40" font-weight="600">CloudRoam 云游</text>
+<path d="M166 459 L206 493" stroke="#FCFAF5" stroke-width="5" fill="none" />
+<path d="M166 459 L206 493" stroke="#243B40" stroke-width="1.6" fill="none" />
+<ellipse cx="206" cy="493" rx="4" ry="4" fill="#243B40" stroke="#FCFAF5" stroke-width="1.3"/>
+<rect x="73" y="441" width="186" height="36" rx="6" fill="#FCFAF5" stroke="#243B40" stroke-width="1.5"/>
+<text x="166" y="465" font-size="17" text-anchor="middle" fill="#243B40" font-weight="600">Vitatome 健康一生</text>
+<path d="M766 369 L749 439" stroke="#FCFAF5" stroke-width="5" fill="none" />
+<path d="M766 369 L749 439" stroke="#243B40" stroke-width="1.6" fill="none" />
+<ellipse cx="749" cy="439" rx="4" ry="4" fill="#243B40" stroke="#FCFAF5" stroke-width="1.3"/>
+<rect x="681" y="351" width="170" height="36" rx="6" fill="#FCFAF5" stroke="#243B40" stroke-width="1.5"/>
+<text x="766" y="375" font-size="17" text-anchor="middle" fill="#243B40" font-weight="600">HomeAltar 神前</text>
+<path d="M421 405 L462 467" stroke="#FCFAF5" stroke-width="5" fill="none" />
+<path d="M421 405 L462 467" stroke="#BE4825" stroke-width="1.6" fill="none" />
+<ellipse cx="462" cy="467" rx="4" ry="4" fill="#BE4825" stroke="#FCFAF5" stroke-width="1.3"/>
+<rect x="341" y="387" width="160" height="36" rx="6" fill="#FCFAF5" stroke="#BE4825" stroke-width="1.5"/>
+<text x="421" y="411" font-size="17" text-anchor="middle" fill="#BE4825" font-weight="600">VsTV 电视直播</text>
+<path d="M306 699 C313 637 406 661 418 610 Q426 567 454 549" stroke="#FCFAF5" stroke-width="7" fill="none" />
+<path d="M306 699 C313 637 406 661 418 610 Q426 567 454 549" stroke="#BE4825" stroke-width="3.3" fill="none" stroke-dasharray="7 8" marker-end="url(#arr)"/>
+<ellipse cx="306" cy="699" rx="5" ry="5" fill="#FCFAF5" stroke="#BE4825" stroke-width="2"/>
+<g transform="translate(966 332) rotate(0) scale(1)">
+<rect x="0" y="0" width="200" height="412" rx="22" fill="#FCFAF5" stroke="#243B40" stroke-width="2"/>
+<text x="16" y="37" font-size="20" text-anchor="start" fill="#243B40" font-weight="700">IBXQ</text>
+<text x="16" y="54" font-size="10" text-anchor="start" fill="#243B40" font-weight="500">Indie Build × Quality</text>
+<text x="181" y="34" font-size="10" text-anchor="end" fill="#243B40" font-weight="500">中 / EN</text>
+<path d="M12 103 H101 V77 H188 V338 H12Z" stroke="#587073" stroke-width="1.4" fill="#EDF1EC" />
+<path d="M12 173 H188 M100 102 V221 M12 237 H188" stroke="#587073" stroke-width="1.2" fill="none" />
+<path d="M54 113L54 148" stroke="#243B40" stroke-width="1.3" fill="none" />
+<g transform="translate(54 148) rotate(0) scale(0.31)">
+<rect x="-48" y="-43" width="57" height="84" rx="4" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<rect x="-42" y="-36" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="-30" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 -30h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="-18" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="-12" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 -12h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="0" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="6" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 6h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-42" y="18" width="45" height="13" rx="2" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<ellipse cx="-34" cy="24" rx="2" ry="2" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-24 24h14" stroke="#587073" stroke-width="1.5" fill="none" />
+<rect x="-9" y="-13" width="63" height="41" rx="3" fill="#243B40" stroke="#243B40" stroke-width="1.6"/>
+<path d="M2 -2 l9 8 -9 8 M17 15 h14" stroke="#FCFAF5" stroke-width="2.5" fill="none" />
+<path d="M-9 29 H54 L44 41 H-20Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+</g>
+<rect x="29.5" y="103" width="49" height="20" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1"/>
+<text x="54" y="117" font-size="11" text-anchor="middle" fill="#243B40" font-weight="600">VsTerm</text>
+<path d="M144 93L145 132" stroke="#243B40" stroke-width="1.3" fill="none" />
+<g transform="translate(145 132) rotate(0) scale(0.31)">
+<path d="M-70 3 L0 -39 L70 3 L0 -5Z" stroke="#243B40" stroke-width="2.5" fill="#F4E9D3" />
+<path d="M-38 -1 L0 -39 L38 -1 M0 -5 L-14 26 H14 L0 -5 M0 -4 V9" stroke="#243B40" stroke-width="2" fill="none" />
+<ellipse cx="0" cy="12" rx="5" ry="5" fill="#243B40" stroke="none" stroke-width="2"/>
+<path d="M-57 35 q-18 -8 -5 -15 q4 -17 21 -6 q10 -3 14 10 M26 28 q6 -17 17 -11 q12 -8 17 4 q16 2 9 12" stroke="#587073" stroke-width="1.7" fill="none" />
+</g>
+<rect x="106" y="83" width="76" height="20" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1"/>
+<text x="144" y="97" font-size="11" text-anchor="middle" fill="#243B40" font-weight="600">CloudRoam</text>
+<path d="M53 221L52 194" stroke="#243B40" stroke-width="1.3" fill="none" />
+<g transform="translate(52 194) rotate(0) scale(0.31)">
+<rect x="-47" y="-27" width="94" height="58" rx="6" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<rect x="-37" y="-42" width="74" height="60" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<path d="M0 10 C-48 -16 -12 -42 0 -23 C12 -42 48 -16 0 10Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<path d="M-31 -9 H-9 L-4 -16 L2 -4 L7 -10 H31" stroke="#243B40" stroke-width="2" fill="none" />
+<rect x="-48" y="12" width="96" height="24" rx="4" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+<path d="M-10 22 H10" stroke="#243B40" stroke-width="2" fill="none" />
+</g>
+<rect x="22.5" y="211" width="61" height="20" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1"/>
+<text x="53" y="225" font-size="11" text-anchor="middle" fill="#243B40" font-weight="600">Vitatome</text>
+<path d="M147 221L147 194" stroke="#243B40" stroke-width="1.3" fill="none" />
+<g transform="translate(147 194) rotate(0) scale(0.31)">
+<path d="M-57 -24 Q-26 -25 0 -46 Q26 -25 57 -24 L44 -15 H-44Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<rect x="-39" y="-15" width="78" height="51" rx="1" fill="#FCFAF5" stroke="#243B40" stroke-width="1.6"/>
+<path d="M-30 -15 V32 M30 -15 V32 M-12 25 L-16 5 M0 25 V0 M12 25 L16 5" stroke="#243B40" stroke-width="2" fill="none" />
+<path d="M-20 19 H20 Q18 34 0 34 Q-18 34 -20 19Z" stroke="#243B40" stroke-width="2" fill="#F4E9D3" />
+<rect x="-50" y="34" width="100" height="8" rx="1" fill="#DFE8E3" stroke="#243B40" stroke-width="1.6"/>
+</g>
+<rect x="113" y="211" width="68" height="20" rx="4" fill="#FCFAF5" stroke="#243B40" stroke-width="1"/>
+<text x="147" y="225" font-size="11" text-anchor="middle" fill="#243B40" font-weight="600">HomeAltar</text>
+<path d="M101 325L101 277" stroke="#BE4825" stroke-width="1.3" fill="none" />
+<g transform="translate(101 277) rotate(0) scale(0.31)">
+<rect x="-62" y="-39" width="124" height="65" rx="3" fill="#FCFAF5" stroke="#BE4825" stroke-width="3"/>
+<path d="M-55 17 L-23 -15 L-8 1 L11 -12 L48 18 M-44 26 L-49 32 M44 26 L49 32" stroke="#BE4825" stroke-width="2" fill="none" />
+<rect x="-40" y="44" width="80" height="25" rx="8" fill="#F4E9D3" stroke="#BE4825" stroke-width="2"/>
+<path d="M-30 45 V57 H30 V45" stroke="#BE4825" stroke-width="1.7" fill="none" />
+</g>
+<rect x="83" y="315" width="36" height="20" rx="4" fill="#FCFAF5" stroke="#BE4825" stroke-width="1"/>
+<text x="101" y="329" font-size="11" text-anchor="middle" fill="#BE4825" font-weight="600">VsTV</text>
+<rect x="26" y="357" width="148" height="28" rx="9" fill="#EDF1EC" stroke="none" stroke-width="1.6"/>
+<text x="100" y="375" font-size="10" text-anchor="middle" fill="#243B40" font-weight="500">天色  ·  日落  /  入夜</text>
+<path d="M75 400 H125" stroke="#243B40" stroke-width="3" fill="none" />
+</g>
+</svg>
