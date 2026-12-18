@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IBXQ · 七点钟的房子（原型）</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../../fonts/fonts.css">
+<style>
+  :root { color-scheme: dark; --ink: #f4efe6; --mute: rgba(244,239,230,.68); --glass: rgba(16,22,36,.62); --line: rgba(255,255,255,.14); --warm: #f2b56b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d1628; color: var(--ink); font: 15px/1.55 "Noto Sans SC", system-ui, -apple-system, "PingFang SC", sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  header { position: fixed; left: 24px; top: 20px; pointer-events: none; }
+  header b { font: 900 26px/1 "Noto Serif SC", Georgia, serif; letter-spacing: .14em; }
+  header span { display: block; margin-top: 6px; font: italic 400 15px/1 Newsreader, Georgia, serif; color: var(--mute); letter-spacing: .02em; }
+  #hint { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); font-size: 13px; color: var(--mute); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
+  #chips { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; transition: opacity .4s, transform .4s; }
+  .chip { display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .chip img { border-radius: 6px; }
+  .chip:hover { border-color: rgba(242,181,107,.6); }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .label { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 5px 11px 5px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 12.5px; line-height: 1.2; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .35s, border-color .2s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
+  .label.on { opacity: 1; pointer-events: auto; }
+  .label.hot { border-color: var(--warm); }
+  .label i { width: 24px; height: 24px; border-radius: 7px; background-size: cover; }
+  .label em { font-style: normal; color: var(--mute); margin-left: 6px; }
+  #fade { position: fixed; inset: 0; background: #0b0f18; opacity: 0; pointer-events: none; }
+  #panel { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: min(360px, calc(100vw - 32px)); padding: 22px 22px 18px; border-radius: 18px; border: 1px solid var(--line); background: rgba(14,18,28,.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  #panel .top { display: flex; align-items: center; gap: 12px; }
+  #panel .icon { width: 48px; height: 48px; border-radius: 12px; }
+  #panel h2 { margin: 0; font-size: 22px; }
+  #panel .tag { margin: 2px 0 0; color: var(--mute); font-size: 13px; }
+  #panel .desc p { margin: 14px 0 0; font-size: 14px; color: rgba(244,239,230,.9); }
+  #panel .specs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  #panel .specs span { padding: 3px 9px; border-radius: 6px; background: rgba(255,255,255,.08); font-size: 12px; }
+  #panel .link[hidden] { display: none; }
+  #panel .link { display: inline-block; margin-top: 14px; color: var(--warm); text-decoration: none; font-size: 13px; }
+  #panel .nav { display: flex; gap: 8px; margin-top: 18px; }
+  #panel button { flex: 1; padding: 9px 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+  #panel button#back { flex: 2; background: rgba(242,181,107,.16); border-color: rgba(242,181,107,.45); }
+  body.in-room #chips, body.in-room #hint { opacity: 0; pointer-events: none; }
+  body.busy .label { pointer-events: none; }
+  #debug { position: fixed; left: 8px; bottom: 8px; font: 11px "JetBrains Mono", monospace; color: #9fd; background: rgba(0,0,0,.55); padding: 3px 6px; border-radius: 4px; }
+  #fallback { position: fixed; inset: 0; overflow: auto; padding: 24px; background: #0d1628; }
+  #fallback img.hero { width: 100%; max-width: 960px; border-radius: 12px; display: block; }
+  #fallback ul { list-style: none; padding: 0; max-width: 960px; }
+  #fallback li { display: flex; gap: 12px; margin: 16px 0; }
+  #fallback li img { border-radius: 10px; flex: none; }
+  #fallback li p { margin: 4px 0 0; color: var(--mute); font-size: 14px; }
+  #fallback li span { color: var(--mute); }
+  @media (max-width: 720px) {
+    header { left: 16px; top: 14px; }
+    header b { font-size: 21px; }
+    #chips { left: 0; right: 0; transform: none; bottom: 12px; padding: 0 12px; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+    .chip { flex: none; }
+    #hint { bottom: 62px; font-size: 12px; }
+    #panel { left: 12px; right: 12px; top: auto; bottom: 12px; transform: none; width: auto; padding: 16px; max-height: 46vh; overflow: auto; }
+    #panel .desc p { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="三维场景：一栋房子，一家五口各自在用 IBXQ 的产品。拖动旋转，点亮着的窗户进入房间。"></canvas>
+<header><b>IBXQ</b><span>Indie Build × Quality</span></header>
+<div id="labels"></div>
+<p id="hint">拖动环绕房子 · 滚轮或双指缩放 · 点亮着的窗户进入房间</p>
+<nav id="chips" aria-label="直接进入房间"></nav>
+<section id="panel" hidden aria-live="polite">
+  <div class="top"><img class="icon" alt="" src=""><div><h2></h2><p class="tag"></p></div></div>
+  <div class="desc"></div>
+  <div class="specs"></div>
+  <a class="link" target="_blank" rel="noopener" hidden></a>
+  <div class="nav"><button id="prev" type="button" aria-label="上一个房间">‹</button><button id="back" type="button">回到屋外</button><button id="next" type="button" aria-label="下一个房间">›</button></div>
+</section>
+<div id="fade"></div>
+<div id="debug" hidden></div>
+<div id="fallback" hidden>
+  <p class="why"></p>
+  <img class="hero" src="../../concepts/house-v2/C-ext-1.jpg" alt="七点钟的房子：蓝调时刻的三层白墙小楼，窗里是一家人">
+  <ul></ul>
+</div>
+<script type="module">
+  // Wait briefly for the repo fonts used inside canvas textures, then start.
+  const want = ['600 20px "Noto Sans SC"', '400 12px "JetBrains Mono"', '600 20px "Noto Serif SC"'];
+  const fontsReady = document.fonts ? Promise.race([Promise.all(want.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]) : Promise.resolve();
+  fontsReady.catch(() => {}).then(() => import('./js/main.js'));
+</script>
+</body>
+</html>
