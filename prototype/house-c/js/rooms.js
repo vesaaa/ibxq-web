@@ -561,7 +561,7 @@ export function buildRooms(scene, M, quality) {
       const x0 = 0.35, x1 = z > DORMER.z0 - 0.05 && z < DORMER.z1 + 0.05 ? DORMER.xBack - 0.05 : HWN - 0.3, len = (x1 - x0) / Math.cos(PITCH), xm = (x0 + x1) / 2;
       mainB.box(len, 0.13, 0.07, M.oak, xm, roofY(xm) - 0.09, z, 0, 0, -PITCH);
     }
-    const altar = makeFlip('altar-1.jpg', 'altar-2.jpg');
+    const altar = makeFlip('altar-1.jpg');      // one deity only: Taishang Laojun
     const tab = new THREE.Group();
     tab.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.012), M.black));
     const ts = new THREE.Mesh(new THREE.PlaneGeometry(0.184, 0.384), altar.mat);
@@ -618,7 +618,7 @@ export function buildRooms(scene, M, quality) {
           const k = Math.sin(Math.min(1, bt) * Math.PI);
           S.spine.rotation.x = 0.05 + k * 0.42;
           S.head.rotation.x = 0.1 + k * 0.25;
-          if (bt >= 1) { bt = 0; next = 6 + Math.random() * 4; if (Math.random() < 0.5) altar.flip(); }
+          if (bt >= 1) { bt = 0; next = 6 + Math.random() * 4; }
         } else {
           S.spine.rotation.x = 0.05 + Math.sin(t * 1.2) * 0.006;
           S.head.rotation.x = 0.1;

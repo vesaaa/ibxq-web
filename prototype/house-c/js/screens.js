@@ -290,7 +290,7 @@ export function makeIPad() {
 
 // ---------- HomeAltar tablet and Vitatome phone: two real screens each ----------
 export function makeFlip(a, b) {
-  const ta = new THREE.TextureLoader().load(A + a), tb = new THREE.TextureLoader().load(A + b);
+  const ta = new THREE.TextureLoader().load(A + a), tb = b ? new THREE.TextureLoader().load(A + b) : ta;      // b is optional
   for (const t of [ta, tb]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
   const mat = screenMat(ta);
   let which = 0;
