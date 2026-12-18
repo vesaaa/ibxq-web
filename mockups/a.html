@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IBXQ · 方向 A：工作台</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ece6dc">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="lib/base.css">
+<style>
+/* Direction A — "Workbench". Five finished pieces laid out on a pale workbench, seen in true isometric
+   (orthographic camera). Warm paper, oak, one terracotta accent. Opening a piece zooms in, then the
+   flat axonometric view opens into perspective and you step inside. */
+:root{--bg:#ece6dc;--ink:#28241f;--muted:#7c7368;--accent:#b4573a;--card:rgba(250,247,241,.92);--line:rgba(40,36,31,.13)}
+.hero{position:fixed;z-index:2;left:max(32px,env(safe-area-inset-left));top:84px;pointer-events:none;max-width:calc(100vw - 64px)}
+.hero h1{margin:0;font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(40px,5.6vw,84px);line-height:1;letter-spacing:-.015em}
+.hero h1 em{font-style:normal;font-family:var(--mono);font-weight:400;font-size:.55em;color:var(--accent);vertical-align:.18em;margin:0 .12em}
+.hero p{margin:18px 0 0;color:var(--muted);font-size:15px;max-width:27em}
+.hero .rule{display:block;width:44px;height:1px;background:var(--ink);opacity:.5;margin-top:22px}
+body.inside .hero,body.inside .foot,body.inside .hint{opacity:0;pointer-events:none}
+.hero,.foot,.hint{transition:opacity .6s}
+.tag{transform-origin:50% 0}
+.tag i{display:block;font-style:normal;font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:var(--accent);margin-bottom:3px}
+.tag b{font-size:15px;letter-spacing:.01em}
+.tag span{font-size:12px}
+.tag::after{content:"";display:block;margin:6px auto 0;width:0;height:1px;background:var(--ink);transition:width .35s}
+.tag.hot::after,.tag:hover::after,.tag:focus-visible::after{width:28px}
+.foot{position:fixed;z-index:2;left:max(32px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));font-size:12px;color:var(--muted);font-family:var(--mono);letter-spacing:.06em}
+.hint{position:fixed;z-index:2;right:max(32px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));font-size:12.5px;color:var(--muted)}
+@media (max-width:700px){
+  .hero{top:62px;left:20px}
+  .hero h1{font-size:38px}
+  .hero p{font-size:13.5px;margin-top:10px;max-width:22em}
+  .hero .rule{display:none}
+  .foot{display:none}
+  .hint{left:0;right:0;text-align:center;bottom:max(14px,env(safe-area-inset-bottom))}
+  .tag{padding:2px 4px}
+  .tag i{display:none}
+  .tag b{font-size:13px}
+  .tag span{font-size:11px}
+}
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="#" aria-label="IBXQ 首页">IBXQ</a>
+  <nav><a href="#">作品</a><a href="#">关于</a><a href="#">联系</a></nav></header>
+<section class="hero"><h1>Indie Build<em>×</em><br>Quality</h1>
+  <p>我们只做少数几款软件，每一款都慢慢打磨。</p><span class="rule"></span></section>
+<canvas class="stage" id="stage" aria-label="IBXQ 的五件作品，点选进入"></canvas>
+<canvas class="fade" id="fade" aria-hidden="true"></canvas>
+<div class="tags" id="tags"></div>
+<p class="hint">点选任意一件作品</p>
+<p class="foot">© 2026 IBXQ · ibxq.com</p>
+<aside class="panel" id="panel" hidden aria-live="polite"></aside>
+<div class="fallback" id="fallback" hidden></div>
+<noscript><div class="fallback">这个页面需要 JavaScript 才能显示 3D 场景。IBXQ 的作品：Vitatome 健康一生、VsTerm、VsTV、CloudRoam 云游、HomeAltar 神前。</div></noscript>
+
+<script type="module">
+import { THREE, PRODUCTS, byId, webglOK, showFallback, makeRenderer, fitFov, ease, tween, makeLabels, makePicker, hitbox,
+  makePanel, rbox, mat, mesh, canvasTex, smoke, livingRoom } from './lib/kit.js';
+
+// Models — each builder adds one piece to `g`, sitting on the plinth top (y = 0), inside about ±1.15.
+const _tick = [];
+const tickersPush = f => _tick.push(f);
+const BUILD = {
+  vita(g, acc){
+    // tablet on a stand, showing the five-year trend from the Vitatome card
+    const scr = canvasTex(512, 352, (x, w, h) => {
+      x.fillStyle = '#fbf8f2'; x.fillRect(0, 0, w, h);
+      x.fillStyle = 'rgba(127,158,134,.16)'; x.fillRect(0, h * 0.52, w, h * 0.22);
+      x.strokeStyle = 'rgba(40,36,31,.12)'; x.lineWidth = 1;
+      for (let i = 1; i < 5; i++){ x.beginPath(); x.moveTo(30, h * i / 5); x.lineTo(w - 24, h * i / 5); x.stroke(); }
+      const pts = [[40, 108], [120, 92], [200, 126], [280, 118], [360, 170], [452, 200]];
+      x.strokeStyle = acc; x.lineWidth = 6; x.lineJoin = 'round'; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke();
+      x.fillStyle = acc; x.beginPath(); x.arc(452, 200, 11, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#7c7368'; x.font = '500 22px "JetBrains Mono",monospace'; x.fillText('TREND · 5Y', 30, 40);
+    });
+    const tab = new THREE.Group(); tab.position.set(-0.15, 0, -0.25); tab.rotation.y = 0.35; g.add(tab);
+    const body = mesh(rbox(1.25, 0.86, 0.05, 0.022), mat('#e7e2d9', { roughness: 0.4, metalness: 0.2 }), 0, 0.56, 0);
+    body.rotation.x = -0.28; tab.add(body);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.76), new THREE.MeshBasicMaterial({ map: scr, toneMapped: false }));
+    s.position.set(0, 0.56, 0); s.rotation.x = -0.28; s.translateZ(0.027); tab.add(s);
+    const stand = mesh(rbox(0.5, 0.05, 0.42, 0.02), mat('#cfc8bc'), 0, 0.025, 0.05); tab.add(stand);
+    const arm = mesh(new THREE.BoxGeometry(0.06, 0.5, 0.04), mat('#cfc8bc'), 0, 0.27, -0.06); arm.rotation.x = -0.28; tab.add(arm);
+    // a lab report lying beside it
+    const paper = canvasTex(256, 340, (x, w, h) => {
+      x.fillStyle = '#fffdf8'; x.fillRect(0, 0, w, h); x.fillStyle = '#28241f'; x.fillRect(24, 26, 120, 10);
+      x.fillStyle = 'rgba(40,36,31,.35)'; for (let i = 0; i < 9; i++){ x.fillRect(24, 64 + i * 26, 150 - (i % 3) * 22, 5); x.fillRect(196, 64 + i * 26, 36, 5); }
+      x.fillStyle = acc; x.fillRect(196, 64 + 4 * 26, 36, 5);
+    });
+    const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.006, 0.82), [mat('#fffdf8'), mat('#fffdf8'), new THREE.MeshStandardMaterial({ map: paper, roughness: 0.9 }), mat('#fffdf8'), mat('#fffdf8'), mat('#fffdf8')]);
+    sheet.position.set(0.55, 0.004, 0.55); sheet.rotation.y = -0.4; sheet.receiveShadow = true; g.add(sheet);
+    // sprig in a small pot
+    g.add(mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.22, 24), mat('#d9cfbf'), -0.78, 0.11, 0.62));
+    const leaf = mat(acc, { roughness: 0.8 });
+    [[0, 0.36, 0, 0.13], [0.07, 0.48, 0.04, 0.1], [-0.06, 0.52, -0.03, 0.09], [0.02, 0.62, 0, 0.07]].forEach(([x, y, z, r]) => g.add(mesh(new THREE.SphereGeometry(r, 16, 12), leaf, -0.78 + x, y, 0.62 + z)));
+  },
+  term(g, acc){
+    const scr = canvasTex(512, 336, (x, w, h) => {
+      x.fillStyle = '#1f2226'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#2b2f34'; x.fillRect(0, 0, w, 30);
+      ['#c8786a', '#d2b073', '#8fae8b'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.arc(20 + i * 20, 15, 5, 0, Math.PI * 2); x.fill(); });
+      x.font = '500 22px "JetBrains Mono",monospace'; x.fillStyle = '#e9e1d2'; x.fillText('$ ssh ops@prod-01', 24, 78);
+      x.fillStyle = '#9dbb93'; x.fillText('● connected', 24, 116);
+      x.fillStyle = '#e9e1d2'; x.fillText('$ sftp put release.tar.gz', 24, 154);
+      x.fillStyle = '#3a3f45'; x.fillRect(24, 182, 380, 10); x.fillStyle = '#d2b073'; x.fillRect(24, 182, 260, 10);
+      x.fillStyle = '#e9e1d2'; x.fillRect(24, 214, 12, 22);
+    });
+    const lap = new THREE.Group(); lap.position.set(-0.05, 0, 0.0); lap.rotation.y = 0.22; g.add(lap);
+    const alu = mat('#bfc1c3', { roughness: 0.35, metalness: 0.55 });
+    lap.add(mesh(rbox(1.5, 0.05, 1.0, 0.02), alu, 0, 0.025, 0.2));
+    lap.add(mesh(new THREE.BoxGeometry(1.3, 0.004, 0.42), mat('#2a2c30'), 0, 0.052, 0.05, false));
+    lap.add(mesh(new THREE.BoxGeometry(0.5, 0.003, 0.28), mat('#a9abad', { roughness: 0.3, metalness: 0.4 }), 0, 0.051, 0.48, false));
+    const lid = new THREE.Group(); lid.position.set(0, 0.05, -0.29); lid.rotation.x = -0.22; lap.add(lid);
+    lid.add(mesh(rbox(1.5, 0.95, 0.035, 0.02), alu, 0, 0.475, 0));
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.84), new THREE.MeshBasicMaterial({ map: scr, toneMapped: false }));
+    s.position.set(0, 0.48, 0.019); lid.add(s);
+    // mug
+    g.add(mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.26, 28), mat('#efe9df', { roughness: 0.35 }), 0.85, 0.13, 0.75));
+    const handle = mesh(new THREE.TorusGeometry(0.07, 0.018, 10, 20, Math.PI), mat('#efe9df', { roughness: 0.35 }), 0.98, 0.14, 0.75); handle.rotation.z = -Math.PI / 2; g.add(handle);
+  },
+  tv(g){
+    const room = livingRoom({ cutaway: true, pal: { wall: '#efe9df', floor: '#b88f68', sofa: '#8b9a88', rug: '#dccfb9', wood: '#7a5a40', accent: '#b4573a' }, windowView: '#d6e0e6' });
+    const s = 0.44; room.scale.setScalar(s); room.position.y = 0.04 * s;
+    room.userData.lamp.distance = 2.4; room.userData.lamp.intensity = 0.9;
+    room.userData.tvGlow.distance = 1.6; room.userData.tvGlow.intensity = 0.25;
+    g.add(room); g.parent.userData.room = room;
+  },
+  roam(g, acc){
+    // a cloud resting on the plinth, with the three ways to fly circling it: sword, broom, hang glider
+    const cloud = mat('#fbfaf7', { roughness: 0.95 });
+    [[0, 0.32, 0, 0.42], [0.42, 0.26, 0.1, 0.32], [-0.42, 0.24, -0.08, 0.3], [0.15, 0.5, -0.2, 0.3], [-0.18, 0.46, 0.22, 0.27], [0.62, 0.18, -0.25, 0.2]]
+      .forEach(([x, y, z, r]) => { const m = mesh(new THREE.SphereGeometry(r, 24, 18), cloud, x, y, z); m.scale.y = 0.78; g.add(m); });
+    const brass = mat('#b99856', { roughness: 0.35, metalness: 0.7 });
+    const glider = new THREE.Group();
+    const wingShape = new THREE.Shape(); wingShape.moveTo(0, 0.28); wingShape.lineTo(0.36, -0.12); wingShape.lineTo(0, -0.04); wingShape.lineTo(-0.36, -0.12); wingShape.lineTo(0, 0.28);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(wingShape), new THREE.MeshStandardMaterial({ color: acc, side: THREE.DoubleSide, roughness: 0.6 }));
+    wing.rotation.x = -Math.PI / 2; wing.castShadow = true; glider.add(wing);
+    glider.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), mat('#333'), 0, -0.08, 0.02));
+    glider.add(mesh(new THREE.SphereGeometry(0.03, 10, 8), mat('#2c2c2c'), 0, -0.17, 0.02));
+    const sword = new THREE.Group();
+    sword.add(mesh(new THREE.BoxGeometry(0.035, 0.008, 0.5), mat('#e9edf0', { metalness: 0.8, roughness: 0.2 }), 0, 0, 0.05));
+    sword.add(mesh(new THREE.BoxGeometry(0.13, 0.02, 0.025), brass, 0, 0, -0.2));
+    sword.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), mat('#5a3d2a'), 0, 0, -0.26).rotateX(Math.PI / 2));
+    const broom = new THREE.Group();
+    broom.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.56, 8), mat('#6d4c33'), 0, 0, 0).rotateX(Math.PI / 2));
+    broom.add(mesh(new THREE.ConeGeometry(0.06, 0.18, 12), mat('#c8a86a', { roughness: 1 }), 0, 0, -0.33).rotateX(-Math.PI / 2));
+    const flyers = [[glider, 1.0, 1.25, 0.16, 0], [sword, 0.82, 0.95, -0.22, 2.1], [broom, 0.95, 1.55, 0.12, 4.2]];
+    flyers.forEach(([f]) => g.add(f));
+    tickersPush(t => flyers.forEach(([f, r, y, sp, ph]) => {
+      const a = t * sp + ph, dir = Math.sign(sp);
+      f.position.set(Math.cos(a) * r, y + Math.sin(t * 0.6 + ph) * 0.05, Math.sin(a) * r);
+      f.rotation.set(0, -a - (dir > 0 ? 0 : Math.PI), dir * 0.25);
+    }));
+  },
+  altar(g, acc){
+    const wood = mat('#4a3427', { roughness: 0.55 });
+    g.add(mesh(rbox(1.7, 0.1, 0.8, 0.03), wood, 0, 0.5, -0.25));
+    for (const x of [-0.75, 0.75]) for (const z of [-0.55, 0.05]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.46, 0.08), wood, x, 0.23, z));
+    const bronze = mat('#8c6a3a', { roughness: 0.38, metalness: 0.75 });
+    const c = new THREE.Group(); c.position.set(0, 0.55, -0.22); g.add(c);
+    c.add(mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.22, 32), bronze, 0, 0.16, 0));
+    c.add(mesh(new THREE.TorusGeometry(0.22, 0.02, 10, 32), bronze, 0, 0.27, 0).rotateX(Math.PI / 2));
+    for (let i = 0; i < 3; i++){ const a = i / 3 * Math.PI * 2 + Math.PI / 2; c.add(mesh(new THREE.CylinderGeometry(0.025, 0.018, 0.08, 8), bronze, Math.cos(a) * 0.15, 0.03, Math.sin(a) * 0.15)); }
+    for (const s of [-1, 1]) c.add(mesh(new THREE.TorusGeometry(0.05, 0.014, 8, 16), bronze, s * 0.24, 0.29, 0));
+    c.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.01, 32), mat('#d8d0c2', { roughness: 1 }), 0, 0.265, 0, false));
+    const ember = new THREE.MeshBasicMaterial({ color: '#ff9a4a' });
+    [-0.06, 0, 0.06].forEach((x, i) => {
+      c.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.42, 6), mat('#8a3b2a'), x, 0.47, 0, false));
+      c.add(mesh(new THREE.SphereGeometry(0.012, 8, 6), ember, x, 0.685, 0, false));
+      const sm = smoke({ height: 0.9, width: 0.12, size: 0.12, opacity: 0.3, count: 10, color: 0x9a9187 });
+      sm.group.position.set(x, 0.7, 0); c.add(sm.group);
+      tickersPush(t => sm.tick(t + i * 4.3));
+    });
+    for (const x of [-0.6, 0.6]){
+      g.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 16), mat('#f1e6d2', { roughness: 0.6 }), x, 0.66, -0.3));
+      g.add(mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffc46b' }), x, 0.8, -0.3, false));
+    }
+    // kneeling cushion
+    g.add(mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.09, 40), mat('#a98a64', { roughness: 1 }), 0.05, 0.045, 0.72));
+  },
+};
+
+const $ = s => document.querySelector(s);
+if (!webglOK()) showFallback($('#fallback'));
+else {
+  try { await start(); }
+  catch (e) { console.error(e); showFallback($('#fallback'), '3D 场景没能加载，这里显示文字版。'); }
+}
+
+async function start(){
+  try { await document.fonts.load('500 20px "JetBrains Mono"'); } catch {}
+  const canvas = $('#stage');
+  const renderer = makeRenderer(canvas);
+  const scene = new THREE.Scene();
+  const BG = new THREE.Color('#ece6dc');
+  scene.background = BG;
+
+  // ---- light: soft overcast studio from the upper left ----
+  scene.add(new THREE.HemisphereLight('#fffaf2', '#c9bba6', 1.35));
+  const sun = new THREE.DirectionalLight('#fff4e4', 2.1);
+  sun.position.set(-9, 16, 7); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.11 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  // ---- the five pieces, each on its own plinth ----
+  const ACC = { vita: '#7f9e86', term: '#3c4046', tv: '#b4573a', roam: '#86a7c2', altar: '#a87b3a' };
+  const plinthMat = mat('#f5f0e7', { roughness: 0.85 });
+  const tiles = {}, anchors = {}, hits = [], tickers = _tick;
+  const PL = 2.7, PH = 0.34;
+  PRODUCTS.forEach((p, i) => {
+    const t = new THREE.Group(); t.userData.lift = 0;
+    t.add(mesh(rbox(PL, PH, PL, 0.07), plinthMat, 0, PH / 2, 0));
+    // a thin accent inlay along the front-right edge, the only colour on the plinth
+    t.add(mesh(new THREE.BoxGeometry(0.02, 0.05, PL * 0.62), mat(ACC[p.id], { roughness: 0.6 }), PL / 2 + 0.002, PH * 0.55, 0.1, false, false));
+    const top = new THREE.Group(); top.position.y = PH; t.add(top);
+    BUILD[p.id](top, ACC[p.id]);
+    const a = new THREE.Object3D(); a.position.set(PL / 2, 0, PL / 2); t.add(a); anchors[p.id] = a;
+    const h = hitbox(p.id, PL, 2.2, PL); t.add(h); hits.push(h);
+    scene.add(t); tiles[p.id] = t;
+  });
+
+  // ---- cameras ----
+  const DIR = new THREE.Vector3(1, 0.86, 1).normalize();   // fixed isometric view direction (from target to camera)
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  ortho.position.copy(DIR).multiplyScalar(60); ortho.lookAt(0, 0, 0); ortho.updateMatrixWorld();
+  const persp = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
+  let cam = ortho;
+
+  // Screen-space axes for laying the plinths out: U runs left→right on screen, V runs top→bottom.
+  const U = new THREE.Vector3(1, 0, -1).normalize(), V = new THREE.Vector3(1, 0, 1).normalize();
+  let W = 1, H = 1, portrait = false;
+  function layout(){
+    portrait = W / H < 0.9;
+    PRODUCTS.forEach((p, i) => {
+      const pos = portrait
+        ? V.clone().multiplyScalar((i - 2) * 3.7).add(U.clone().multiplyScalar(i % 2 ? 1.3 : -1.3))
+        : U.clone().multiplyScalar((i - 2) * 3.55).add(V.clone().multiplyScalar(i % 2 ? 0.6 : -0.6));
+      tiles[p.id].position.copy(pos);
+    });
+    scene.updateMatrixWorld();
+  }
+  // Fit an orthographic frustum so `ids` fill the screen area left after `pad` (px: top, right, bottom, left).
+  const tmp = new THREE.Vector3();
+  function frustumFor(ids, pad){
+    const inv = ortho.matrixWorldInverse;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const id of ids){
+      const t = tiles[id];
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) for (const cy of [0, 2.0]){
+        tmp.set(cx * PL / 2, cy, cz * PL / 2); t.localToWorld(tmp); tmp.applyMatrix4(inv);
+        x0 = Math.min(x0, tmp.x); x1 = Math.max(x1, tmp.x); y0 = Math.min(y0, tmp.y); y1 = Math.max(y1, tmp.y);
+      }
+    }
+    const [pt, pr, pb, pl] = pad, aw = Math.max(80, W - pl - pr), ah = Math.max(80, H - pt - pb);
+    const s = Math.max((x1 - x0) / aw, (y1 - y0) / ah);           // world units per pixel
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const left = cx - (pl + aw / 2) * s, top = cy + (pt + ah / 2) * s;
+    return { left, right: left + W * s, top, bottom: top - H * s };
+  }
+  function setFrustum(f){ Object.assign(ortho, f); ortho.updateProjectionMatrix(); }
+  const lerpF = (a, b, k) => ({ left: a.left + (b.left - a.left) * k, right: a.right + (b.right - a.right) * k, top: a.top + (b.top - a.top) * k, bottom: a.bottom + (b.bottom - a.bottom) * k });
+  function heroBottom(){ const r = $('.hero').getBoundingClientRect(); return r.bottom; }
+  const homeF = () => portrait
+    ? frustumFor(PRODUCTS.map(p => p.id), [heroBottom() + 6, 22, 70, 22])
+    : frustumFor(PRODUCTS.map(p => p.id), [Math.max(heroBottom() - 40, H * 0.22), 48, 96, 48]);
+  // close-up of one piece, leaving room for the panel (left on desktop, bottom sheet on phones)
+  const focusF = id => portrait ? frustumFor([id], [80, 24, H * 0.5, 24]) : frustumFor([id], [90, 80, 90, Math.min(480, W * 0.4)]);
+
+  // ---- the VsTV room inside its plinth: a dollhouse, open towards the camera ----
+  const room = tiles.tv.userData.room;
+  const S = room.scale.x;
+  const rl = (x, y, z) => room.localToWorld(new THREE.Vector3(x, y, z));
+
+  // ---- labels, panel, picking ----
+  const tags = makeLabels($('#tags'), anchors, id => go(id),
+    p => `<i>0${PRODUCTS.indexOf(p) + 1}</i><b>${p.name}</b><span>${p.zh ? p.zh + ' · ' : ''}${p.kind}</span>`);
+  const panel = makePanel($('#panel'), () => back());
+  let state = 'home', current = null, hovered = null;
+  makePicker(canvas, () => cam, hits, { onPick: id => go(id), onHover: id => { hovered = id; tags.hover(id); }, enabled: () => state === 'home' });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && (state === 'focus' || state === 'scene')) back(); });
+  addEventListener('popstate', () => { if (!location.hash && (state === 'focus' || state === 'scene')) back(true); });
+
+  // ---- crossfade helper: freeze the current frame on a 2D canvas and fade it away ----
+  const fade = $('#fade'), fctx = fade.getContext('2d');
+  function freeze(){
+    fade.width = canvas.width; fade.height = canvas.height;
+    renderer.render(scene, cam); fctx.drawImage(canvas, 0, 0);
+    fade.style.opacity = 1;
+    return tween(650, k => { fade.style.opacity = 1 - k; }, ease.inOut);
+  }
+
+  // ---- shots ----
+  // Perspective pose that matches the ortho close-up of the TV plinth (far away, narrow lens = almost flat).
+  const roomC = () => rl(0, 1.0, 0);
+  const FAR = 70;
+  function vertigoPose(dist, frameH){
+    const c = roomC();
+    return { pos: c.clone().add(DIR.clone().multiplyScalar(dist)), look: c, fov: THREE.MathUtils.radToDeg(2 * Math.atan(frameH / 2 / dist)) };
+  }
+  const seatFov = () => fitFov(48, 38, W / H);
+  const seatLook = () => rl(portrait ? 0 : -0.28, portrait ? 0.78 : 1.1, -2.2);
+  function placePersp(p){ persp.position.copy(p.pos); persp.lookAt(p.look); persp.fov = p.fov; persp.aspect = W / H; persp.updateProjectionMatrix(); }
+  function setCut(k){ for (const m of room.userData.cut){ m.visible = k > 0.001; m.material.opacity = k; m.material.transparent = k < 0.999; m.material.depthWrite = k > 0.999; } }
+
+  async function go(id, instant = false){
+    if (state !== 'home') return;
+    state = 'busy'; current = id; hovered = null; tags.hover(null); canvas.style.cursor = '';
+    $('#tags').classList.add('away'); document.body.classList.add('inside');
+    if (!instant) history.pushState(null, '', '#' + byId(id).name.toLowerCase());
+    const from = { left: ortho.left, right: ortho.right, top: ortho.top, bottom: ortho.bottom };
+    if (id !== 'tv'){
+      const to = focusF(id);
+      await tween(instant ? 0 : 1300, k => setFrustum(lerpF(from, to, k)), ease.glide);
+      panel.show(id, { draft: '示意稿：这件作品的专属场景还没做，先给出近景。' });
+      state = 'focus'; return;
+    }
+    // 1. axonometric push-in on the TV plinth
+    const to = frustumFor(['tv'], [40, 40, 40, 40]);
+    await tween(instant ? 0 : 1200, k => setFrustum(lerpF(from, to, k)), ease.inOut);
+    // 2. swap to a long-lens perspective camera that frames the same thing, then "vertigo" in:
+    //    distance falls while the lens widens, so the flat drawing opens into depth
+    const frameH = (to.top - to.bottom) * 0.92;
+    placePersp(vertigoPose(FAR, frameH)); cam = persp;
+    if (!instant) freeze();
+    const D1 = 6.5;
+    await tween(instant ? 0 : 1500, k => {
+      const d = FAR + (D1 - FAR) * k; placePersp(vertigoPose(d, frameH));
+    }, ease.inOut);
+    // 3. step over the open side of the dollhouse and sit down; the missing walls close around you
+    const p0 = vertigoPose(D1, frameH);
+    const path = new THREE.CatmullRomCurve3([p0.pos, rl(1.6, 2.5, 4.2), rl(0.35, 1.5, 1.95), rl(0, 1.1, 1.42)], false, 'centripetal');
+    const look0 = p0.look.clone(), look1 = rl(0, 1.25, -0.6), look2 = seatLook();
+    const fov0 = p0.fov, fov1 = seatFov();
+    const pt = new THREE.Vector3(), lk = new THREE.Vector3();
+    await tween(instant ? 0 : 2600, k => {
+      path.getPoint(k, pt); persp.position.copy(pt);
+      if (k < 0.5) lk.lerpVectors(look0, look1, k / 0.5); else lk.lerpVectors(look1, look2, (k - 0.5) / 0.5);
+      persp.lookAt(lk); persp.fov = fov0 + (fov1 - fov0) * Math.min(1, k * 1.4); persp.updateProjectionMatrix();
+      setCut(Math.max(0, (k - 0.68) / 0.32));
+      room.userData.lamp.intensity = lampBase * (1 + 1.5 * k);
+    }, ease.glide);
+    panel.show('tv');
+    state = 'scene';
+  }
+
+  async function back(fromPop = false){
+    if (state !== 'focus' && state !== 'scene') return;
+    const id = current; state = 'busy'; panel.hide();
+    if (!fromPop && location.hash) history.back();
+    if (id === 'tv'){
+      const to = frustumFor(['tv'], [40, 40, 40, 40]), frameH = (to.top - to.bottom) * 0.92, D1 = 6.5;
+      const p0 = vertigoPose(D1, frameH);
+      const path = new THREE.CatmullRomCurve3([persp.position.clone(), rl(0.35, 1.5, 1.95), rl(1.6, 2.5, 4.2), p0.pos], false, 'centripetal');
+      const look0 = seatLook(), look1 = rl(0, 1.25, -0.6), fovS = persp.fov;
+      const pt = new THREE.Vector3(), lk = new THREE.Vector3();
+      await tween(2000, k => {
+        path.getPoint(k, pt); persp.position.copy(pt);
+        if (k < 0.5) lk.lerpVectors(look0, look1, k / 0.5); else lk.lerpVectors(look1, p0.look, (k - 0.5) / 0.5);
+        persp.lookAt(lk); persp.fov = fovS + (p0.fov - fovS) * k; persp.updateProjectionMatrix();
+        setCut(Math.max(0, 1 - k / 0.3));
+        room.userData.lamp.intensity = lampBase * (2.5 - 1.5 * k);
+      }, ease.glide);
+      await tween(1300, k => placePersp(vertigoPose(D1 + (FAR - D1) * k, frameH)), ease.inOut);
+      setFrustum(to); freeze(); cam = ortho;
+    }
+    document.body.classList.remove('inside');
+    const from = { left: ortho.left, right: ortho.right, top: ortho.top, bottom: ortho.bottom }, home = homeF();
+    await tween(1300, k => setFrustum(lerpF(from, home, k)), ease.glide);
+    $('#tags').classList.remove('away');
+    state = 'home'; current = null;
+  }
+
+  // ---- resize ----
+  function resize(){
+    W = innerWidth; H = innerHeight;
+    renderer.setSize(W, H, false);
+    layout();
+    if (state === 'home' || state === 'busy') setFrustum(homeF());
+    if (state === 'focus') setFrustum(focusF(current));
+    if (state === 'scene'){ persp.aspect = W / H; persp.fov = seatFov(); persp.position.copy(rl(0, 1.1, 1.42)); persp.lookAt(seatLook()); persp.updateProjectionMatrix(); }
+  }
+  addEventListener('resize', resize);
+  resize();
+  const lampBase = room.userData.lamp.intensity;
+
+  // ---- loop: only small things move on their own (smoke, flyers, the TV picture). The camera never drifts. ----
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime();
+    for (const f of tickers) f(t);
+    room.userData.tick(t);
+    for (const p of PRODUCTS){
+      const tile = tiles[p.id], target = (hovered === p.id && state === 'home') ? 0.08 : 0;
+      tile.userData.lift += (target - tile.userData.lift) * 0.15; tile.position.y = tile.userData.lift;
+    }
+    renderer.render(scene, cam);
+    if (state !== 'scene') tags.update(cam, W, H);
+  });
+
+  // deep links (#vstv etc.) open straight into a scene
+  const hashId = PRODUCTS.find(p => '#' + p.name.toLowerCase() === location.hash);
+  if (hashId) go(hashId.id, true);
+  window.__ibxq = { go, back, state: () => state };
+}
+
+</script>
+</body>
+</html>

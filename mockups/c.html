@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IBXQ · 方向 C：云上群岛</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#b9cbe0">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="lib/base.css">
+<style>
+/* Direction C — "Islands above the clouds". Five small floating islands over a sea of cloud at dawn, seen
+   from high up with a long lens and a tilt-shift blur, like a model. Each island is a little world for one
+   product. Opening VsTV is a single unbroken drone shot: down to the house, in through the lit window,
+   onto the sofa. */
+:root{--bg:#c9d6e3;--ink:#1f2a33;--muted:#5b6a76;--accent:#b4573a;--card:rgba(250,248,244,.86);--line:rgba(31,42,51,.12)}
+.ts{position:fixed;left:0;right:0;z-index:1;pointer-events:none;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);transition:opacity .8s}
+.ts.t{top:0;height:30%;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}
+.ts.b{bottom:0;height:26%;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000)}
+body.inside .ts{opacity:0}
+.hero{position:fixed;z-index:2;left:0;right:0;top:78px;text-align:center;pointer-events:none;transition:opacity .6s}
+.hero h1{margin:0;font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(30px,3.6vw,54px);line-height:1.05;letter-spacing:-.01em;color:#1f2a33}
+.hero h1 em{font-style:normal;font-family:var(--mono);font-size:.55em;color:var(--accent);vertical-align:.2em;margin:0 .25em}
+.hero p{margin:10px 0 0;color:var(--muted);font-size:14px}
+body.inside .hero,body.inside .hint{opacity:0}
+.tag{padding:4px 10px 5px;border-radius:999px;background:rgba(250,248,244,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 1px 0 rgba(31,42,51,.06);
+  display:flex;align-items:baseline;gap:7px}
+.tag b{display:inline;font-size:13.5px}
+.tag span{display:inline;font-size:12px}
+.tag.hot,.tag:hover{background:#fff}
+.hint{position:fixed;z-index:2;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));text-align:center;font-size:12.5px;color:var(--muted);transition:opacity .6s}
+@media (max-width:700px){
+  .hero{top:58px}
+  .hero h1{font-size:30px}
+  .hero p{font-size:12.5px}
+  .tag{padding:3px 8px 4px;gap:5px}
+  .tag b{font-size:12px}
+  .tag span{font-size:10.5px}
+}
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="#" aria-label="IBXQ 首页">IBXQ</a>
+  <nav><a href="#">作品</a><a href="#">关于</a><a href="#">联系</a></nav></header>
+<canvas class="stage" id="stage" aria-label="云上的五座小岛，每座是 IBXQ 的一件作品，点选进入"></canvas>
+<div class="ts t" aria-hidden="true"></div><div class="ts b" aria-hidden="true"></div>
+<section class="hero"><h1>Indie Build<em>×</em>Quality</h1><p>我们只做少数几款软件，每一款都慢慢打磨。</p></section>
+<div class="tags" id="tags"></div>
+<p class="hint">点选一座小岛</p>
+<aside class="panel" id="panel" hidden aria-live="polite"></aside>
+<div class="fallback" id="fallback" hidden></div>
+<noscript><div class="fallback">这个页面需要 JavaScript 才能显示 3D 场景。IBXQ 的作品：Vitatome 健康一生、VsTerm、VsTV、CloudRoam 云游、HomeAltar 神前。</div></noscript>
+
+<script type="module">
+import { THREE, PRODUCTS, byId, webglOK, showFallback, makeRenderer, fitFov, ease, tween, fly, makeLabels, makePicker, hitbox,
+  makePanel, rbox, mat, mesh, canvasTex, smoke, livingRoom } from './lib/kit.js';
+
+const $ = s => document.querySelector(s);
+const ticks = [];
+const flat = (c, o = {}) => mat(c, { flatShading: true, roughness: 0.9, ...o });
+
+// ---------- islands ----------
+function island(r, depth){
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(r, r * 0.97, 0.3, 40), mat('#a7b78f', { roughness: 0.95 }), 0, 0.15, 0));
+  g.add(mesh(new THREE.CylinderGeometry(r * 0.97, r * 0.9, 0.35, 40), mat('#b89474', { roughness: 0.95 }), 0, -0.17, 0));
+  const under = mesh(new THREE.ConeGeometry(r * 0.9, depth, 9, 2), flat('#a48a73'), 0, -0.35 - depth / 2, 0);
+  under.rotation.x = Math.PI; under.rotation.y = r; g.add(under);
+  for (let i = 0; i < 3; i++){
+    const a = i * 2.1 + r, rr = 0.18 + (i % 2) * 0.1;
+    g.add(mesh(new THREE.DodecahedronGeometry(rr, 0), flat('#9c8169'), Math.cos(a) * r * 0.75, -0.9 - i * 0.35, Math.sin(a) * r * 0.75));
+  }
+  return g;
+}
+function tree(x, z, s = 1, col = '#7f9a6c'){
+  const g = new THREE.Group(); g.position.set(x, 0.3, z); g.scale.setScalar(s);
+  g.add(mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.5, 8), mat('#7a5a40'), 0, 0.25, 0));
+  g.add(mesh(new THREE.IcosahedronGeometry(0.42, 1), flat(col), 0, 0.75, 0));
+  return g;
+}
+function pine(x, z, s = 1){
+  const g = new THREE.Group(); g.position.set(x, 0.3, z); g.scale.setScalar(s);
+  g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), mat('#6b4c35'), 0, 0.15, 0));
+  g.add(mesh(new THREE.ConeGeometry(0.34, 0.8, 7), flat('#5f7b62'), 0, 0.65, 0));
+  g.add(mesh(new THREE.ConeGeometry(0.25, 0.6, 7), flat('#6a876b'), 0, 0.95, 0));
+  return g;
+}
+const SIZE = { vita: [3.0, 3.4], term: [2.5, 3.0], tv: [3.3, 3.8], roam: [3.0, 4.2], altar: [2.8, 3.2] };
+const BUILD = {
+  vita(g){
+    // a kitchen garden: raised beds, young trees, a bench — growing, looked after
+    for (let i = 0; i < 3; i++){
+      const z = -0.9 + i * 0.75;
+      g.add(mesh(rbox(1.7, 0.22, 0.48, 0.05), mat('#9b7357'), -0.25, 0.41, z));
+      for (let k = 0; k < 6; k++) g.add(mesh(new THREE.IcosahedronGeometry(0.11, 0), flat(i === 1 ? '#c4c76d' : '#6f9a62'), -0.95 + k * 0.28, 0.58, z));
+    }
+    g.add(tree(1.55, -0.9, 1.15), tree(1.8, 0.4, 0.9, '#8fa874'), tree(-1.9, 1.3, 0.8, '#94ad78'));
+    g.add(mesh(rbox(0.7, 0.06, 0.22, 0.02), mat('#8a6a4c'), 1.0, 0.56, 1.5));
+    for (const x of [0.75, 1.25]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.25, 0.18), mat('#5b4434'), x, 0.42, 1.5));
+  },
+  term(g){
+    // a lighthouse keeping watch — the ops tool that keeps servers in sight
+    const tower = new THREE.Group(); tower.position.set(-0.3, 0.3, -0.2); g.add(tower);
+    tower.add(mesh(new THREE.CylinderGeometry(0.42, 0.62, 3.0, 32), mat('#f3efe8', { roughness: 0.7 }), 0, 1.5, 0));
+    for (const y of [0.9, 2.0]) tower.add(mesh(new THREE.CylinderGeometry(0.6 - y * 0.06 - 0.01, 0.62 - y * 0.06, 0.28, 32), mat('#3c4046'), 0, y, 0));
+    tower.add(mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 32), mat('#3c4046'), 0, 3.03, 0));
+    tower.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.48, 24), new THREE.MeshStandardMaterial({ color: '#fff2cf', emissive: '#ffd98a', emissiveIntensity: 1.4 }), 0, 3.3, 0));
+    tower.add(mesh(new THREE.ConeGeometry(0.42, 0.4, 24), mat('#3c4046'), 0, 3.74, 0));
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(0.6, 4, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#fff1c8', transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.geometry.translate(0, -2, 0); beam.geometry.rotateZ(Math.PI / 2);
+    const pivot = new THREE.Group(); pivot.position.y = 3.3; pivot.add(beam); tower.add(pivot);
+    ticks.push(t => { pivot.rotation.y = t * 0.35; });
+    g.add(mesh(rbox(0.9, 0.6, 0.7, 0.04), mat('#e8e1d6'), 1.05, 0.6, 0.55));
+    const roof = mesh(new THREE.ConeGeometry(0.66, 0.4, 4), flat('#3c4046'), 1.05, 1.1, 0.55); roof.rotation.y = Math.PI / 4; g.add(roof);
+    g.add(pine(-1.5, 0.9, 0.9));
+  },
+  tv(g){
+    // a house with the lights on; the living room inside is the real VsTV scene, at 1:2
+    const house = new THREE.Group(); house.position.set(0.1, 0.335, -0.25); house.rotation.y = -0.28; g.add(house);
+    const room = livingRoom({ back: { type: 'window', x: 0, w: 2.3, h: 1.45, sill: 0.62 }, pal: { wall: '#f1ebe1', floor: '#b48a63', sofa: '#7f8f87', rug: '#d8cbb6', wood: '#6e4f37', accent: '#b4573a' }, windowView: '#f2d8c6' });
+    room.scale.setScalar(0.5); house.add(room);
+    room.userData.lamp.distance = 3.2; room.userData.lamp.intensity = 3.2;
+    room.userData.tvGlow.distance = 2; room.userData.tvGlow.intensity = 0.6;
+    // gable roof (in room metres, so it scales with the room)
+    const { W, D, H } = room.userData.size;
+    const tri = new THREE.Shape(); tri.moveTo(-W / 2 - 0.45, 0); tri.lineTo(W / 2 + 0.45, 0); tri.lineTo(0, 1.7); tri.lineTo(-W / 2 - 0.45, 0);
+    const rg = new THREE.ExtrudeGeometry(tri, { depth: D + 0.8, bevelEnabled: false }); rg.translate(0, 0, -(D + 0.8) / 2);
+    const roof = mesh(rg, flat('#a6624a'), 0, H + 0.08, 0); room.add(roof);
+    room.add(mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), mat('#e3dccf'), 1.4, H + 1.1, -0.8));
+    // warm patch of light on the grass under the window
+    g.userData.room = room;
+    g.add(tree(1.9, 1.2, 0.95), tree(-2.0, -0.9, 1.1, '#8fa874'), pine(-1.7, 1.4, 0.75));
+    for (let i = 0; i < 5; i++) g.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16), mat('#d7ccbb'), 0.3 + i * 0.05, 0.31, 1.25 + i * 0.4, false));
+  },
+  roam(g){
+    // a peak with the three ways to fly circling it: hang glider, flying sword, broom
+    g.add(mesh(new THREE.ConeGeometry(2.0, 4.2, 8, 3), flat('#a39383'), 0, 2.4, -0.2));
+    g.add(mesh(new THREE.ConeGeometry(0.78, 1.25, 8, 1), flat('#f5f3ef'), 0, 3.92, -0.2));
+    g.add(pine(1.9, 1.2, 0.8), pine(-1.8, 1.4, 0.9), pine(1.3, 1.9, 0.7));
+    const glider = new THREE.Group();
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.55); sh.lineTo(0.75, -0.22); sh.lineTo(0, -0.08); sh.lineTo(-0.75, -0.22); sh.lineTo(0, 0.55);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: '#b4573a', side: THREE.DoubleSide, roughness: 0.6 }));
+    wing.rotation.x = -Math.PI / 2; wing.castShadow = true; glider.add(wing);
+    glider.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), mat('#333'), 0, -0.17, 0.05));
+    glider.add(mesh(new THREE.SphereGeometry(0.07, 10, 8), mat('#2c2c2c'), 0, -0.34, 0.05));
+    const sword = new THREE.Group();
+    sword.add(mesh(new THREE.BoxGeometry(0.08, 0.02, 1.0), mat('#eef1f3', { metalness: 0.85, roughness: 0.2 }), 0, 0, 0.1));
+    sword.add(mesh(new THREE.BoxGeometry(0.26, 0.04, 0.05), mat('#b8945a', { metalness: 0.8, roughness: 0.3 }), 0, 0, -0.42));
+    sword.add(mesh(new THREE.CapsuleGeometry(0.07, 0.16, 4, 8), mat('#3b4a63'), 0, 0.17, 0.05));
+    const broom = new THREE.Group();
+    broom.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 8), mat('#6d4c33'), 0, 0, 0).rotateX(Math.PI / 2));
+    broom.add(mesh(new THREE.ConeGeometry(0.13, 0.36, 12), mat('#c8a86a', { roughness: 1 }), 0, 0, -0.68).rotateX(-Math.PI / 2));
+    broom.add(mesh(new THREE.CapsuleGeometry(0.07, 0.16, 4, 8), mat('#6a3f52'), 0, 0.17, 0.05));
+    const fl = [[glider, 3.3, 3.4, 0.16, 0], [sword, 2.7, 2.2, -0.2, 2.2], [broom, 3.0, 4.6, 0.12, 4.3]];
+    fl.forEach(([f]) => g.add(f));
+    ticks.push(t => fl.forEach(([f, r, y, sp, ph]) => { const a = t * sp + ph, d = Math.sign(sp); f.position.set(Math.cos(a) * r, y + Math.sin(t * .5 + ph) * .15, Math.sin(a) * r - 0.2); f.rotation.set(0, -a - (d > 0 ? 0 : Math.PI), d * 0.3); }));
+  },
+  altar(g){
+    // a small pavilion shrine with a censer in front
+    const stone = mat('#d9d1c3', { roughness: 0.9 });
+    g.add(mesh(rbox(2.3, 0.2, 2.0, 0.03), stone, 0, 0.4, -0.3));
+    g.add(mesh(rbox(1.9, 0.2, 1.6, 0.03), stone, 0, 0.6, -0.3));
+    const red = mat('#9e3b2e', { roughness: 0.6 });
+    for (const x of [-0.7, 0.7]) for (const z of [-0.85, 0.25]) g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.25, 12), red, x, 1.32, z));
+    g.add(mesh(rbox(1.7, 0.16, 1.4, 0.02), red, 0, 1.98, -0.3));
+    const tile = flat('#3d4148', { roughness: 0.7 });
+    const e1 = mesh(new THREE.ConeGeometry(1.75, 0.6, 4), tile, 0, 2.35, -0.3); e1.rotation.y = Math.PI / 4; e1.scale.z = 0.85; g.add(e1);
+    g.add(mesh(rbox(0.9, 0.3, 0.75, 0.02), red, 0, 2.7, -0.3));
+    const e2 = mesh(new THREE.ConeGeometry(1.0, 0.5, 4), tile, 0, 3.05, -0.3); e2.rotation.y = Math.PI / 4; e2.scale.z = 0.85; g.add(e2);
+    g.add(mesh(new THREE.SphereGeometry(0.08, 12, 10), mat('#c9a15e', { metalness: 0.8, roughness: 0.3 }), 0, 3.36, -0.3));
+    // censer + incense
+    const bronze = mat('#7d5d33', { metalness: 0.8, roughness: 0.35 });
+    g.add(mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 24), bronze, 0, 0.45, 1.25));
+    for (const x of [-0.05, 0, 0.05]) g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 5), mat('#8a3b2a'), x, 0.72, 1.25, false));
+    const sm = smoke({ height: 1.8, width: 0.25, size: 0.3, opacity: 0.3, count: 14 });
+    sm.group.position.set(0, 0.9, 1.25); g.add(sm.group); ticks.push(t => sm.tick(t));
+    for (const x of [-1.25, 1.25]){
+      g.add(mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), stone, x, 0.55, 1.0));
+      g.add(mesh(new THREE.BoxGeometry(0.22, 0.16, 0.22), new THREE.MeshStandardMaterial({ color: '#fff0d0', emissive: '#ffc777', emissiveIntensity: 0.8 }), x, 0.88, 1.0));
+      const cap = mesh(new THREE.ConeGeometry(0.2, 0.14, 4), stone, x, 1.03, 1.0); cap.rotation.y = Math.PI / 4; g.add(cap);
+    }
+    g.add(pine(-1.85, -1.2, 1.1), pine(1.9, -1.1, 0.95));
+  },
+};
+
+if (!webglOK()) showFallback($('#fallback'));
+else {
+  try { await start(); }
+  catch (e) { console.error(e); showFallback($('#fallback'), '3D 场景没能加载，这里显示文字版。'); }
+}
+
+async function start(){
+  try { await document.fonts.load('500 20px "JetBrains Mono"'); } catch {}
+  const canvas = $('#stage');
+  const renderer = makeRenderer(canvas);
+  const scene = new THREE.Scene();
+  scene.background = canvasTex(4, 512, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#9fb8d0'); g.addColorStop(0.55, '#d9dde0'); g.addColorStop(0.8, '#f2dccb'); g.addColorStop(1, '#f6e4d6');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  });
+  scene.fog = new THREE.Fog('#efdccd', 45, 120);
+
+  const hemi = new THREE.HemisphereLight('#fdf3e6', '#8fa1ad', 1.15); scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#ffe4c6', 2.5);
+  sun.position.set(-22, 26, 14); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 90 });
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+  scene.add(sun);
+
+  // ---- sea of cloud ----
+  const N = 220, clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f7ece4', emissiveIntensity: 0.62, roughness: 1 }), N);
+  const cs = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let i = 0; i < N; i++){
+    const r = (a => () => (a = (a * 9301 + 49297) % 233280) / 233280)(i * 77 + 13);
+    cs.push({ x: -60 + r() * 120, y: -9.5 + r() * 1.4, z: -50 + r() * 74, s: 2.0 + r() * 2.8, h: 0.45 + r() * 0.3 });
+  }
+  clouds.receiveShadow = true; scene.add(clouds);
+  function placeClouds(t){
+    cs.forEach((c, i) => {
+      let x = c.x + t * 0.18; x = ((x + 60) % 120 + 120) % 120 - 60;
+      m4.compose(v.set(x, c.y, c.z), q, sc.set(c.s, c.s * c.h, c.s)); clouds.setMatrixAt(i, m4);
+    });
+    clouds.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---- the five islands ----
+  const isl = {}, anchors = {}, hits = [];
+  PRODUCTS.forEach(p => {
+    const [r, depth] = SIZE[p.id];
+    const g = island(r, depth); BUILD[p.id](g);
+    const a = new THREE.Object3D(); a.position.set(0, -0.6, r * 0.92); g.add(a); anchors[p.id] = a;
+    const h = hitbox(p.id, r * 2, 5, r * 2, 1); g.add(h); hits.push(h);
+    g.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
+    scene.add(g); isl[p.id] = g;
+  });
+  const room = isl.tv.userData.room;
+  const rl = (x, y, z) => room.localToWorld(new THREE.Vector3(x, y, z));
+  const roomFill = new THREE.PointLight('#ffe6c8', 0, 4, 1.2); roomFill.position.set(0, 2.2, 0.3); room.add(roomFill);
+
+  // ---- layout + camera ----
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.03, 260);
+  let W = 1, H = 1, portrait = false;
+  const LAND = { vita: [-13.2, 0.4, 1.2], term: [-6.8, 1.8, -7.2], tv: [0, 0, 3.4], roam: [7.2, 1.2, -7.6], altar: [13.4, 0.6, 1.0] };
+  const PORT = { roam: [2.6, 1.2, -19], term: [-3.2, 1.6, -11.5], vita: [3.0, 0.4, -4.6], altar: [-3.0, 0.6, 1.8], tv: [1.2, 0, 8.6] };
+  const home = () => portrait
+    ? { pos: new THREE.Vector3(0, 40, 24), look: new THREE.Vector3(0, -1.2, -3.8), fov: 46 }
+    : { pos: new THREE.Vector3(0, 17, 30), look: new THREE.Vector3(0, -0.5, -2.2), fov: fitFov(31, 58, W / H) };
+  function layout(){
+    portrait = W / H < 0.9;
+    const L = portrait ? PORT : LAND;
+    for (const p of PRODUCTS){ const [x, y, z] = L[p.id]; isl[p.id].position.set(x, y, z); isl[p.id].userData.y0 = y; isl[p.id].userData.ph = x * 0.7; }
+    scene.updateMatrixWorld(true);
+  }
+  function placeHome(){ const h = home(); cam.position.copy(h.pos); cam.lookAt(h.look); cam.fov = h.fov; cam.updateProjectionMatrix(); }
+  function closeUp(id){
+    const g = isl[id], c = g.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+    const pos = c.clone().add(new THREE.Vector3(portrait ? 0 : 3.5, portrait ? 7 : 4.5, portrait ? 13 : 10.5));
+    const look = c.clone().add(portrait ? new THREE.Vector3(0, -2.4, 0) : new THREE.Vector3(-3.2, -0.4, 0));
+    return { pos, look, fov: portrait ? 46 : 30 };
+  }
+  const seatFov = () => fitFov(46, 38, W / H);
+  const seatLook = () => rl(portrait ? 0 : -0.3, portrait ? 0.75 : 1.08, -2.2);
+
+  // ---- labels, panel, picking ----
+  const tags = makeLabels($('#tags'), anchors, id => go(id));
+  const panel = makePanel($('#panel'), () => back());
+  let state = 'home', current = null;
+  makePicker(canvas, () => cam, hits, { onPick: id => go(id), onHover: id => tags.hover(id), enabled: () => state === 'home' });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && (state === 'focus' || state === 'scene')) back(); });
+  addEventListener('popstate', () => { if (!location.hash && (state === 'focus' || state === 'scene')) back(true); });
+
+  // One unbroken drone shot: bank down towards the house, line up with the lit window, glide in, settle on the sofa.
+  function dive(){
+    const h = home();
+    return {
+      pos: [h.pos, rl(7, 11, 26), rl(1.5, 4.2, 13), rl(0, 1.75, 5.6), rl(0, 1.38, 2.6), rl(0, 1.2, 1.85), rl(0, 1.1, 1.42)],
+      look: [h.look, rl(0, 1.2, 0), rl(0, 1.35, 0.5), rl(0, 1.3, -0.6), rl(0, 1.2, -2), seatLook(), seatLook()],
+    };
+  }
+  const L0 = { sun: sun.intensity, hemi: hemi.intensity };
+  function interior(r){ sun.intensity = L0.sun * (1 - 0.8 * r); hemi.intensity = L0.hemi * (1 - 0.5 * r); roomFill.intensity = 1.4 * r; }
+
+  async function go(id, instant = false){
+    if (state !== 'home') return;
+    state = 'busy'; current = id; tags.hover(null); canvas.style.cursor = '';
+    $('#tags').classList.add('away'); document.body.classList.add('inside');
+    if (!instant) history.pushState(null, '', '#' + byId(id).name.toLowerCase());
+    if (id !== 'tv'){
+      const c = closeUp(id), h = home();
+      await fly(cam, { pos: [cam.position.clone(), c.pos], look: [h.look, c.look], fov: [cam.fov, c.fov], dur: instant ? 0 : 2000 });
+      panel.show(id, { draft: '示意稿：这座岛的专属场景还没做，先飞近看。' });
+      state = 'focus'; return;
+    }
+    const d = dive(), f0 = cam.fov, f1 = seatFov();
+    await fly(cam, { pos: d.pos, look: d.look, dur: instant ? 0 : 5600, e: ease.inOut, onStep: k => {
+      cam.fov = f0 + (f1 - f0) * Math.max(0, (k - 0.5) / 0.5); cam.updateProjectionMatrix();
+      interior(Math.max(0, Math.min(1, (k - 0.62) / 0.25)));
+    } });
+    panel.show('tv'); state = 'scene';
+  }
+  async function back(fromPop = false){
+    if (state !== 'focus' && state !== 'scene') return;
+    const id = current; state = 'busy'; panel.hide();
+    if (!fromPop && location.hash) history.back();
+    const h = home();
+    if (id === 'tv'){
+      const d = dive(), f0 = cam.fov;
+      await fly(cam, { pos: d.pos.reverse(), look: d.look.reverse(), dur: 4600, e: ease.inOut, onStep: k => {
+        cam.fov = f0 + (h.fov - f0) * Math.min(1, k / 0.5); cam.updateProjectionMatrix();
+        interior(1 - Math.min(1, k / 0.35));
+      } });
+    } else {
+      const c = closeUp(id);
+      await fly(cam, { pos: [cam.position.clone(), h.pos], look: [c.look, h.look], fov: [cam.fov, h.fov], dur: 1800 });
+    }
+    document.body.classList.remove('inside'); $('#tags').classList.remove('away');
+    state = 'home'; current = null;
+  }
+
+  function resize(){
+    W = innerWidth; H = innerHeight;
+    renderer.setSize(W, H, false); cam.aspect = W / H;
+    layout();
+    if (state === 'home' || state === 'busy') placeHome();
+    else if (state === 'focus'){ const c = closeUp(current); cam.position.copy(c.pos); cam.lookAt(c.look); cam.fov = c.fov; }
+    else { cam.position.copy(rl(0, 1.1, 1.42)); cam.lookAt(seatLook()); cam.fov = seatFov(); }
+    cam.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize); resize();
+
+  const clock = new THREE.Clock();
+  let lastT = 0;
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime();
+    for (const f of ticks) f(t);
+    room.userData.tick(t);
+    placeClouds(t);
+    // islands breathe up and down a few centimetres; the VsTV island holds still once you are inside
+    // (each island keeps its own clock, and the VsTV island's clock pauses while you are inside, so nothing jumps)
+    const dt = Math.min(0.1, t - lastT); lastT = t;
+    for (const p of PRODUCTS){ const g = isl[p.id]; if (!(p.id === 'tv' && state !== 'home')) g.userData.bt = (g.userData.bt || 0) + dt; g.position.y = g.userData.y0 + Math.sin(g.userData.bt * 0.35 + g.userData.ph) * 0.12; }
+    renderer.render(scene, cam);
+    if (state !== 'scene') tags.update(cam, W, H);
+  });
+
+  const hashId = PRODUCTS.find(p => '#' + p.name.toLowerCase() === location.hash);
+  if (hashId) go(hashId.id, true);
+  window.__ibxq = { go, back, state: () => state };
+}
+</script>
+</body>
+</html>
