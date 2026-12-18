@@ -92,6 +92,15 @@ export function makeTextures(quality) {
     }
     TEX.roof = toTex(c);
   }
+  // Large soft blotches: tonal patina for metal sheets.
+  {
+    const c = canvas(256, 256), x = c.getContext('2d');
+    x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, 256, 256);
+    blotches(x, 256, 256, R, 50, 70, 0.1, false);
+    blotches(x, 256, 256, R, 40, 60, 0.12, true);
+    for (let i = 0; i < 256; i++) { x.fillStyle = `rgba(0,0,0,${0.02 * R()})`; x.fillRect(0, i, 256, 1); }
+    TEX.patina = toTex(c, { repeat: 0.3 });
+  }
   // Oak: long grain along u.
   {
     const c = canvas(512, 128), x = c.getContext('2d');
@@ -201,16 +210,61 @@ export function makeTextures(quality) {
   return TEX;
 }
 
-// Text drawn into a canvas, for the engraved slogan.
-export function textTexture(text, { w = 1024, h = 128, font = '600 64px "Noto Serif SC", Georgia, serif', bg = '#b9b3a8', engrave = true } = {}) {
-  const c = canvas(w, h), x = c.getContext('2d');
-  x.drawImage(TEX.stone.image, 0, 0, w, h);
-  x.fillStyle = bg; x.globalAlpha = 0.35; x.fillRect(0, 0, w, h); x.globalAlpha = 1;
-  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  if (engrave) {
-    x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillText(text, w / 2 + 1.5, h / 2 + 2);
-    x.fillStyle = 'rgba(45,40,34,0.85)'; x.fillText(text, w / 2, h / 2);
+// ---------- photo textures ----------
+// assets/tex/*.jpg are tileable photo-like surfaces (sources made with Codex image_gen,
+// processed by the script described in README). They replace the procedural canvases above
+// in place, so every material that already uses TEX.x picks them up; if a file is missing
+// the procedural version simply stays. `m` is how many metres one tile covers (UVs are in
+// metres), `mirror` marks directional surfaces that tile by mirroring.
+const PHOTO = {
+  plaster: { m: 2.4 }, gravel: { m: 1.5 }, stone: { m: 1.6 },
+  oak: { m: 0.9, mirror: true }, planks: { m: 1.4, mirror: true },
+  walnut: { m: 1.0, mirror: true, make: true },
+  linen: { m: 0.5, make: true }, boucle: { m: 0.5, make: true },
+  // Clothes and hair: grey detail maps tinted by each person's material colour. The people
+  // UVs close their seams every 0.1 m, so these tile at 5 cm (mirrored: two tiles per 0.1 m).
+  knit: { m: 0.05, mirror: true, make: true }, hair: { m: 0.1, mirror: true, make: true },
+  cloth: { file: 'linen', m: 0.05, mirror: true, make: true },
+};
+export function loadPhotoTextures(quality, onLoad) {
+  const loader = new THREE.ImageLoader();
+  for (const [k, d] of Object.entries(PHOTO)) {
+    if (!TEX[k]) {
+      if (!d.make) continue;
+      // 1×1 neutral placeholder until the photo arrives
+      const c = canvas(2, 2), x = c.getContext('2d'); x.fillStyle = '#b8b4ae'; x.fillRect(0, 0, 2, 2);
+      TEX[k] = toTex(c);
+    }
+    const t = TEX[k];
+    t.repeat.set(1 / d.m, 1 / d.m);
+    loader.load(`./assets/tex/${d.file || k}.jpg`, (img) => {
+      t.image = img;
+      t.wrapS = t.wrapT = d.mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
+      t.anisotropy = quality === 'low' ? 2 : 8;
+      t.needsUpdate = true;
+      onLoad?.(k);
+    }, undefined, () => {});
   }
+}
+
+// One shared texture per file for the keyed foliage photos (colour JPEG + alpha PNG).
+const photoCache = new Map();
+export function photoTex(file, srgb = true) {
+  if (!photoCache.has(file)) {
+    const t = new THREE.TextureLoader().load(`./assets/tex/${file}`, undefined, undefined, () => {});
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    photoCache.set(file, t);
+  }
+  return photoCache.get(file);
+}
+
+// Text drawn into a canvas, for the engraved slogan.
+export function textTexture(text, { w = 1024, h = 128, font = '600 64px "Noto Serif SC", Georgia, serif' } = {}) {
+  const c = canvas(w, h), x = c.getContext('2d');
+  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillText(text, w / 2 + 1.5, h / 2 + 2);     // lit lower edge of the cut
+  x.fillStyle = 'rgba(52,44,36,0.9)'; x.fillText(text, w / 2, h / 2);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -240,7 +294,7 @@ export class Batch {
       new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
       new THREE.Vector3(1, 1, 1));
     const g = new THREE.BoxGeometry(w, h, d);
-    worldUV(g, w, h, d);
+    worldUV(g, w, h, d, !!mat.userData.grain);
     return this.add(g, mat, m);
   }
   build(parent, { castShadow = false, receiveShadow = true } = {}) {
@@ -280,14 +334,20 @@ export function mergeList(list) {
 }
 
 // Box UVs in metres so tiled textures keep their scale on any box size.
-export function worldUV(g, w, h, d) {
+// With `grain` (wood), u — the grain direction of the textures — follows the longer side
+// of each face, and every box gets its own offset so neighbouring boards do not match.
+let grainSeed = 0;
+export function worldUV(g, w, h, d, grain = false) {
   const uv = g.attributes.uv;
   // BoxGeometry face order: +x, -x, +y, -y, +z, -z ; 4 verts each (indexed).
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  const ou = grain ? (grainSeed = (grainSeed * 0.618 + 0.37) % 1) * 3 : 0, ov = grain ? grainSeed * 7 % 1 : 0;
   for (let f = 0; f < 6; f++) {
+    const swap = grain && dims[f][1] > dims[f][0];
     for (let i = 0; i < 4; i++) {
       const k = f * 4 + i;
-      uv.setXY(k, uv.getX(k) * dims[f][0], uv.getY(k) * dims[f][1]);
+      const a = uv.getX(k) * dims[f][0], b = uv.getY(k) * dims[f][1];
+      if (swap) uv.setXY(k, b + ou, a + ov); else uv.setXY(k, a + ou, b + ov);
     }
   }
   return g;

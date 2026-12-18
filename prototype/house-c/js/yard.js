@@ -37,29 +37,48 @@ function addSway(mat, base, height, amp = 1) {
   return mat;
 }
 
-export function buildYard(scene, M, { quality, weather, reduced }) {
+export function buildYard(scene, M, { quality, weather, reduced, events: eventsOn = true }) {
   const R = rng(11);
   const root = new THREE.Group(); root.name = 'yard'; scene.add(root);
   const B = new Batch();
   const out = { root, update: () => {}, lampsOn: [] };
   const low = quality === 'low';
+  // garden lamp positions (built further down). Plants near a lamp get a warm lift in their
+  // instance colour instead of a real light: free at run time.
+  const LAMPS = [[1.3, HD + 2.6], [3.4, HD + 4.4], [-4.9, HD + 2.4], [-HW - 1.5, -1.0], [HW + 2.9, 1.4], [HW + 2.9, -4.6], [-2.6, -HD - 1.8], [2.8, -HD - 2.0]];
+  const lampLift = (x, y, z, reach = 2.6) => {
+    let k = 0;
+    for (const [lx, lz] of LAMPS) { const d = Math.hypot(x - lx, y - 0.5, z - lz); k = Math.max(k, Math.max(0, 1 - d / reach)); }
+    return k * k;
+  };
 
   // ---------- sky dome ----------
   const skyCols = weather === 'rain'
     ? { top: 0x0d1424, mid: 0x26324a, hor: 0x4a5568, warm: 0x5a5560 }
     : { top: 0x081633, mid: 0x1f3f78, hor: 0x8ea6c8, warm: 0xd7a47c };
+  // The clear sky is a blue-hour photo wrapped around the dome (mirrored, so it has no seam):
+  // the warm band at its bottom edge is stretched up above the trees in the west and tucked
+  // below the horizon elsewhere. Rain, and the moment before the photo arrives, use the
+  // four-colour gradient.
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       cTop: { value: new THREE.Color(skyCols.top) }, cMid: { value: new THREE.Color(skyCols.mid) },
       cHor: { value: new THREE.Color(skyCols.hor) }, cWarm: { value: new THREE.Color(skyCols.warm) },
+      tSky: { value: null }, uPhoto: { value: 0 },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-    fragmentShader: `uniform vec3 cTop,cMid,cHor,cWarm; varying vec3 vP;
+    fragmentShader: `uniform vec3 cTop,cMid,cHor,cWarm; uniform sampler2D tSky; uniform float uPhoto; varying vec3 vP;
       void main(){ float h = clamp(vP.y,0.0,1.0);
         vec3 c = mix(cHor, cMid, smoothstep(0.0,0.28,h)); c = mix(c, cTop, smoothstep(0.25,0.85,h));
-        float w = pow(max(0.0, dot(normalize(vec3(vP.x,0.0,vP.z)), normalize(vec3(-0.8,0.0,-0.3)))), 3.0) * (1.0-smoothstep(0.0,0.22,h));
+        float west = max(0.0, dot(normalize(vec3(vP.x,0.0,vP.z)), normalize(vec3(-0.8,0.0,-0.3))));
+        float w = pow(west, 3.0) * (1.0-smoothstep(0.0,0.22,h));
         c = mix(c, cWarm, w*0.55);
+        if (uPhoto > 0.5) {
+          float ww = west * west;
+          float v = mix(0.2 + 0.8 * pow(h, 0.7), 0.97 * pow(h, 1.5), ww);
+          c = texture2D(tSky, vec2(atan(vP.z, vP.x) * 0.3183, clamp(v, 0.01, 0.99))).rgb;
+        }
         gl_FragColor = vec4(c,1.0);
         #include <colorspace_fragment>
       }`,
@@ -68,6 +87,22 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
   sky.frustumCulled = false;
   root.add(sky);
   out.sky = sky;
+  out.skyReady = new Promise((res) => {
+    if (weather === 'rain') return;
+    new THREE.TextureLoader().load('./assets/tex/sky.jpg', (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      skyMat.uniforms.tSky.value = t; skyMat.uniforms.uPhoto.value = 1; res();
+    }, undefined, () => {});
+  });
+  // one image, several textures (each with its own repeat) — used by the woods and plants
+  const photo = (url, { srgb = true, onLoad } = {}) => {
+    const t = new THREE.Texture();
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    (photo.cache[url] ||= new Promise((res) => new THREE.ImageLoader().load(url, res, undefined, () => {}))).then((img) => { t.image = img; t.needsUpdate = true; onLoad?.(t); });
+    return t;
+  };
+  photo.cache = {};
 
   // stars: fade in over the first ~40 s, twinkle in the shader
   let stars = null;
@@ -113,12 +148,12 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
 
   // ---------- ground ----------
   {
-    const gm = new THREE.MeshStandardMaterial({ map: TEX.gravel, roughness: weather === 'rain' ? 0.45 : 0.95, color: 0xb8b2a8 });
-    gm.map.repeat.set(1, 1);
+    const gm = new THREE.MeshStandardMaterial({ map: TEX.gravel, bumpMap: TEX.gravel, bumpScale: 2.5, roughness: weather === 'rain' ? 0.45 : 0.95, color: 0xa9a49e });
     const g = new THREE.PlaneGeometry(26, 24);
-    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26 / 1.6, uv.getY(i) * 24 / 1.6);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 26, uv.getY(i) * 24);
     const gravel = new THREE.Mesh(g, gm);
     gravel.rotation.x = -Math.PI / 2; gravel.position.set(0, 0.002, 1);
+    gravel.receiveShadow = true;
     root.add(gravel);
     // lawn / dark meadow beyond, darker toward the edge
     const lm = new THREE.MeshStandardMaterial({ color: 0x2c3a26, roughness: 1 });
@@ -141,9 +176,10 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0xffb070, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); root.add(m); return m;
   };
-  pool(-1.4, HD + 1.4, 5.5, 3.2, 0.32);
-  pool(HW + 1.3, -1.6, 2.6, 5.0, 0.28);
-  pool(2.0, -HD - 1.0, 2.6, 1.8, 0.2);
+  pool(-1.4, HD + 1.9, 7.0, 5.0, 0.5);
+  pool(HW + 2.0, -1.6, 5.0, 7.0, 0.45);
+  pool(2.0, -HD - 1.2, 3.4, 2.6, 0.25);
+  pool(2.6, HD + 1.2, 3.6, 3.0, 0.35);     // porch lamp
 
   // ---------- low stone garden wall (west + north) ----------
   const wallPts = [[-9.5, 8.5], [-9.5, -9.5], [7.5, -9.5]];
@@ -157,11 +193,18 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
 
   // boulder by the maple
   {
-    const g = new THREE.IcosahedronGeometry(0.6, 2);
+    // smooth-shaded: an indexed sphere pushed around by a few sine lobes
+    const g = new THREE.SphereGeometry(0.6, 18, 12);
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); v.multiplyScalar(0.85 + R() * 0.25); v.y *= 0.6; p.setXYZ(i, v.x, v.y, v.z); }
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i);
+      const f = 0.9 + 0.12 * Math.sin(v.x * 4.1 + 1) * Math.cos(v.z * 3.3) + 0.08 * Math.sin(v.y * 6 + v.x * 2);
+      v.multiplyScalar(f); v.y *= 0.62; v.x *= 1.25;
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
     g.computeVertexNormals();
-    B.add(g, M.stoneDark, new THREE.Matrix4().makeTranslation(-5.2, 0.18, 6.4));
+    { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.4, uv.getY(i) * 1.2); }
+    B.add(g, M.boulder, new THREE.Matrix4().makeTranslation(-5.2, 0.2, 6.4));
   }
   B.build(root, { receiveShadow: false });
 
@@ -187,21 +230,31 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
     grow(base.clone().add(new THREE.Vector3(0.05, 0.6, 0)), new THREE.Vector3(-0.5, 0.8, 0.3).normalize(), 1.1, 0.08, 2);
     const bm = branches.build(root);
     void bm;
-    const n = low ? 700 : 1500;
-    const leafMat = addSway(new THREE.MeshStandardMaterial({ map: TEX.leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, emissive: 0x3a0c06, emissiveIntensity: 0.6 }), 1.0, 3.5, 1.4);
-    const leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.16), leafMat, n);
+    // Leaves: cards carrying a photo of a whole twig of maple leaves (about 25 per card),
+    // so the crown has real leaf shapes at a fraction of the instances single leaves need.
+    const n = low ? 180 : 340;
+    const leafMat = addSway(new THREE.MeshStandardMaterial({
+      map: photo('./assets/tex/maple.jpg'), alphaMap: photo('./assets/tex/maple-a.png', { srgb: false }),
+      alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75, emissive: 0x3a0e05, emissiveIntensity: 0.45,
+    }), 1.0, 3.5, 1.4);
+    const leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), leafMat, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color();
-    const cols = [0xa8231a, 0xc2401f, 0x8e1a17, 0xd4622a, 0x7a1714, 0xb83a22];
+    const eu = new THREE.Euler();
     for (let i = 0; i < n; i++) {
       const tip = tips[Math.floor(R() * tips.length)];
-      const off = new THREE.Vector3((R() - 0.5), (R() - 0.35) * 0.6, (R() - 0.5)).multiplyScalar(1.3);
+      const off = new THREE.Vector3((R() - 0.5) * 1.5, (R() - 0.35) * 0.9, (R() - 0.5) * 1.5);
       const p = tip.clone().add(off);
-      q.setFromEuler(new THREE.Euler(R() * 6, R() * 6, R() * 6));
-      s.setScalar(0.7 + R() * 0.7);
+      // twigs lean every way but mostly hang outward and down, in loose tiers
+      q.setFromEuler(eu.set(-Math.PI / 2 + (R() - 0.5) * 2.0, R() * 6.28, (R() - 0.5) * 1.6, 'YXZ'));
+      s.setScalar(0.6 + R() * 0.6);
       m.compose(p, q, s);
       leaves.setMatrixAt(i, m);
-      leaves.setColorAt(i, c.setHex(cols[Math.floor(R() * cols.length)]).multiplyScalar(0.8 + R() * 0.4));
+      // the photo is crimson; pull it toward the deep red-orange of the concept, darker
+      // inside the crown, lifted where a garden lamp shines up from below
+      const v = 0.5 + R() * 0.45 + lampLift(p.x, p.y, p.z, 5.5) * 1.3;
+      leaves.setColorAt(i, c.setRGB(v, v * (0.62 + R() * 0.3), v * (0.3 + R() * 0.25)));
     }
+    leaves.castShadow = true;
     root.add(leaves);
     out.mapleTips = tips;
     out.maple = base;
@@ -216,50 +269,52 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
     S(HW + 0.7, HD - 0.5, 0.6); S(HW + 0.8, 2.4, 0.5);
     for (let x = -3; x <= 3; x += 1.5) if (Math.abs(x) > 1.9) S(x, -HD - 1.0, 0.5);
     S(-7.8, 2.0, 0.7); S(-8.4, -3.5, 0.8); S(-6.5, -7.5, 0.7); S(5.5, -7.8, 0.75); S(7.2, 5.0, 0.7); S(-3.8, 7.4, 0.55); S(5.4, 7.0, 0.6);
-    const per = low ? 10 : 20;
+    const per = low ? 6 : 9;
     const n = spots.length * per;
-    const mat = addSway(new THREE.MeshStandardMaterial({ map: TEX.cluster, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, color: 0xffffff }), 0.0, 1.4, 0.8);
-    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.55, 0.55), mat, n);
+    const mat = addSway(new THREE.MeshStandardMaterial({
+      map: photo('./assets/tex/shrub.jpg'), alphaMap: photo('./assets/tex/shrub-a.png', { srgb: false }),
+      alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85,
+    }), 0.0, 1.4, 0.8);
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), c = new THREE.Color();
     let k = 0;
     for (const [x, z, r] of spots) {
+      const shape = 0.7 + R() * 0.9;      // low mound … upright bush
       for (let i = 0; i < per; i++) {
-        const a = R() * Math.PI * 2, e = R() * 1.2, d = r * (0.3 + R() * 0.7);
-        const p = new THREE.Vector3(x + Math.cos(a) * d, r * 0.6 + Math.sin(e) * r * 0.7, z + Math.sin(a) * d);
-        q.setFromEuler(new THREE.Euler(R() * 6, R() * 6, R() * 6));
-        sc.setScalar(r * (1.1 + R() * 0.6));
+        // upright cards fanned around the centre, each a little off-axis and at its own height
+        // upright cards fanned around the centre; each has its own size, lean and roll so the
+        // clump gets an irregular outline instead of a clipped ball
+        const a = (i / per) * Math.PI + R() * 0.5, d = r * R() * 0.8, hgt = r * (0.55 + R() * 0.9) * shape;
+        const p = new THREE.Vector3(x + Math.cos(a * 2.3) * d, hgt * 0.5 + R() * r * 0.2, z + Math.sin(a * 2.3) * d);
+        q.setFromEuler(new THREE.Euler((R() - 0.5) * 0.7, a, (R() - 0.5) * 1.4, 'YXZ'));
+        sc.set(r * (1.1 + R() * 1.1), hgt * (1.2 + R() * 0.5), 1);
         m.compose(p, q, sc);
         mesh.setMatrixAt(k, m);
-        mesh.setColorAt(k, c.setRGB(0.18 + R() * 0.08, 0.3 + R() * 0.12, 0.14 + R() * 0.05));
+        const v = 0.38 + R() * 0.3, lift = lampLift(p.x, p.y, p.z) * 1.6;
+        mesh.setColorAt(k, c.setRGB(v * (0.8 + R() * 0.25) + lift, v + lift * 0.8, v * (0.75 + R() * 0.2) + lift * 0.42));
         k++;
       }
     }
+    mesh.castShadow = true;
     root.add(mesh);
   }
 
-  // ---------- background woods (dark silhouettes) ----------
+  // ---------- background woods ----------
+  // Two rings of a keyed woodland-edge photo (colour JPEG + 8-bit alpha), mirrored around
+  // the yard: 2 draw calls, 192 triangles, no per-frame work. The far ring is taller, bluer
+  // and offset, which gives the tree line some depth as the camera orbits.
   {
-    const n = low ? 40 : 70;
-    const g = new THREE.IcosahedronGeometry(1, 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); const f = 0.8 + Math.sin(v.x * 5) * 0.1 + Math.cos(v.z * 4 + v.y * 3) * 0.12; p.setXYZ(i, v.x * f, v.y * f, v.z * f); }
-    g.computeVertexNormals();
-    const mat = addSway(new THREE.MeshStandardMaterial({ color: 0x1c2a22, roughness: 1, flatShading: false }), 2, 12, 0.6);
-    const trees = new THREE.InstancedMesh(g, mat, n);
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.18, 1, 6), new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 1 }), n);
-    const m = new THREE.Matrix4(), c = new THREE.Color();
-    for (let i = 0; i < n; i++) {
-      let a = R() * Math.PI * 2;
-      const d = 46 + R() * 34;
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      const h = 7 + R() * 9, w = 2.6 + R() * 2.8;
-      m.compose(new THREE.Vector3(x, h * 0.62, z), new THREE.Quaternion(), new THREE.Vector3(w, h * 0.55, w));
-      trees.setMatrixAt(i, m);
-      trees.setColorAt(i, c.setRGB(0.1 + R() * 0.05, 0.15 + R() * 0.06, 0.12 + R() * 0.04));
-      m.compose(new THREE.Vector3(x, h * 0.2, z), new THREE.Quaternion(), new THREE.Vector3(1, h * 0.4, 1));
-      trunks.setMatrixAt(i, m);
-    }
-    root.add(trees, trunks);
+    const ring = (radius, height, y0, repeats, offset, tint) => {
+      const set = (t) => { t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.x = repeats; t.offset.x = offset; };
+      const map = photo('./assets/tex/treeline.jpg'), alpha = photo('./assets/tex/treeline-a.png', { srgb: false });
+      set(map); set(alpha);
+      const mat = new THREE.MeshBasicMaterial({ map, alphaMap: alpha, alphaTest: 0.5, color: tint, side: THREE.BackSide });
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 48, 1, true), mat);
+      mesh.position.y = y0 + height / 2;
+      root.add(mesh);
+    };
+    ring(64, 17, -0.6, 8, 0.13, weather === 'rain' ? 0x4a5058 : 0x7c8894);
+    ring(98, 27, -0.6, 8, 0.61, weather === 'rain' ? 0x3a4048 : 0x55657e);
   }
 
   // ---------- garden lamps (switch on one by one) ----------
@@ -268,18 +323,20 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
   const lampOn = { value: new Array(8).fill(0) };
   const lamps = [];
   {
-    const spots = [[1.3, HD + 2.6], [3.4, HD + 4.4], [-4.9, HD + 2.4], [-HW - 1.5, -1.0], [HW + 2.9, 1.4], [HW + 2.9, -4.6], [-2.6, -HD - 1.8], [2.8, -HD - 2.0]];
+    const spots = LAMPS;
     const LB = new Batch();
-    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.12, 0.1), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length);
+    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.092, 0.155, 0.092), new THREE.MeshBasicMaterial({ toneMapped: false }), spots.length);
     const hp = new Float32Array(spots.length * 3), hi = new Float32Array(spots.length);
     const poolGeos = [];
     spots.forEach(([x, z], i) => {
-      LB.box(0.12, 0.55, 0.12, M.blackMetal, x, 0.275, z);
-      LB.box(0.15, 0.03, 0.15, M.blackMetal, x, 0.575, z);
+      // bollard: slim post, four-sided glass lantern between corner bars, flat cap
+      LB.box(0.09, 0.42, 0.09, M.blackMetal, x, 0.21, z);
+      for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) LB.box(0.014, 0.16, 0.014, M.blackMetal, x + ax * 0.05, 0.5, z + az * 0.05);
+      LB.box(0.14, 0.025, 0.14, M.blackMetal, x, 0.59, z);
       heads.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.5, z));
       heads.setColorAt(i, new THREE.Color(0x2a2018));
       hp.set([x, 0.5, z], i * 3); hi[i] = i;
-      const pg = new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2).translate(x, 0.025, z);
+      const pg = new THREE.PlaneGeometry(4.2, 4.2).rotateX(-Math.PI / 2).translate(x, 0.025, z);
       pg.setAttribute('aIdx', new THREE.BufferAttribute(new Float32Array(4).fill(i), 1));
       poolGeos.push(pg);
       lamps.push({ i, on: -1 });
@@ -310,7 +367,7 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uOn: lampOn, uMap: { value: TEX.glow } },
       vertexShader: 'attribute float aIdx; uniform float uOn[8]; varying float vA; varying vec2 vUv; void main(){ vUv = uv; vA = uOn[int(aIdx)]; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: 'uniform sampler2D uMap; varying float vA; varying vec2 vUv; void main(){ float a = texture2D(uMap, vUv).a; gl_FragColor = vec4(vec3(1.0,0.69,0.44)*a*vA*0.42, 1.0); }',
+      fragmentShader: 'uniform sampler2D uMap; varying float vA; varying vec2 vUv; void main(){ float a = texture2D(uMap, vUv).a; gl_FragColor = vec4(vec3(1.0,0.66,0.38)*a*vA*0.85, 1.0); }',
     }));
     root.add(pools);
   }
@@ -418,7 +475,7 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
       if (k !== l.on) {
         l.on = k;
         lampOn.value[i] = k;
-        out.lampHeads.setColorAt(i, new THREE.Color(lerp(0.16, 1.0, k), lerp(0.12, 0.8, k), lerp(0.09, 0.5, k)));
+        out.lampHeads.setColorAt(i, new THREE.Color(lerp(0.16, 1.0, k), lerp(0.12, 0.84, k), lerp(0.09, 0.58, k)));
         out.lampHeads.instanceColor.needsUpdate = true;
       }
     });
@@ -428,7 +485,7 @@ export function buildYard(scene, M, { quality, weather, reduced }) {
       out.vaneAngle += (target - out.vaneAngle) * Math.min(1, dt * 0.8);
       house.vane.rotation.y = out.vaneAngle;
     }
-    if (reduced) return;
+    if (reduced || !eventsOn) return;
     if (events.current) {
       if (events.current.update(dt, t) === false) { events.current = null; events.next = 20 + Math.random() * 40; }
     } else {

@@ -3,7 +3,8 @@
 // Tap a lit window (or a room chip) → fly to that window, fade, and land on the room's
 // fixed camera, where only a small look-around is allowed. No auto-rotation anywhere.
 import * as THREE from '../../../vendor/three.module.min.js';
-import { makeTextures, TEX, clamp, ease, smooth, lerp } from './util.js';
+import { makeTextures, loadPhotoTextures, TEX, clamp, ease, smooth, lerp } from './util.js';
+import { buildLights } from './lighting.js';
 import { buildHouse } from './house.js';
 import { buildRooms, ROOM_CAMS } from './rooms.js';
 import { buildYard, pickWeather, SWAY } from './yard.js';
@@ -12,6 +13,12 @@ import { PRODUCTS, ORDER } from './products.js';
 const Q = new URLSearchParams(location.search);
 const $ = (s) => document.querySelector(s);
 const DEBUG = Q.has('debug');
+
+// Polish phase (2026-12): the yard extras are parked until the basics look right.
+// Weather is pinned to clear and the cat / bird / plane events do not fire.
+// The code stays; `?ambient=1` turns both back on for a look.
+const AMBIENT = Q.get('ambient') === '1';
+const FEATURES = { weather: AMBIENT, events: AMBIENT };
 
 // ---------- quality tier ----------
 function detectQuality() {
@@ -51,7 +58,7 @@ else {
 
 function start() {
   let quality = detectQuality();
-  const weather = pickWeather(Q.get('weather'));
+  const weather = FEATURES.weather ? pickWeather(Q.get('weather')) : 'clear';
   document.documentElement.dataset.weather = weather;
 
   const canvas = $('#scene');
@@ -60,38 +67,70 @@ function start() {
   let dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = weather === 'rain' ? 0.95 : 1.05;
+  renderer.toneMappingExposure = weather === 'rain' ? 0.95 : 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(weather === 'rain' ? 0x2c3444 : 0x30466c, weather === 'rain' ? 0.02 : 0.011);
+  scene.fog = new THREE.FogExp2(weather === 'rain' ? 0x2c3444 : 0x2a3d63, weather === 'rain' ? 0.02 : 0.009);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 900);
 
   makeTextures(quality);
+  // light: blue-hour sky + western afterglow with a static shadow map; rooms add their own
+  // warm point lights and are shielded from the sky light (see lighting.js)
+  const lights = buildLights(scene, renderer, quality);
+  if (weather === 'rain') { lights.base.hemi = lights.hemi.intensity = 1.1; lights.base.glow = lights.glow.intensity = 0.15; }
+  loadPhotoTextures(quality);
   const M = makeMaterials(weather);
-
-  // light: blue-hour sky + moon; rooms add their own warm point lights
-  const hemi = new THREE.HemisphereLight(0x7d97c4, 0x3a3228, weather === 'rain' ? 1.3 : 1.75);
-  scene.add(hemi);
-  const moon = new THREE.DirectionalLight(0xb3c6ea, weather === 'rain' ? 0.2 : 0.75);
-  moon.position.set(16, 12, -17);
-  scene.add(moon);
 
   const house = buildHouse(scene, M);
   const R = buildRooms(scene, M, quality);
-  const yard = buildYard(scene, M, { quality, weather, reduced });
+  const yard = buildYard(scene, M, { quality, weather, reduced, events: FEATURES.events });
+  // Soft halo on the wall around each lit room window: one merged additive mesh (1 draw
+  // call) standing in for the bloom a camera would give these windows at dusk.
+  {
+    const pos = [], uv = [];
+    const up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(), r = new THREE.Vector3();
+    for (const id of ORDER) {
+      const w = house.windows[id];
+      r.crossVectors(up, w.normal).normalize();
+      c.copy(w.centre).addScaledVector(w.normal, id === 'cloudroam' ? 0.06 : 0.3);
+      const hw = w.w / 2 + 0.9, hh = w.h / 2 + 0.8;
+      const P = (sx, sy) => [c.x + r.x * sx * hw, c.y + sy * hh, c.z + r.z * sx * hw];
+      pos.push(...P(-1, -1), ...P(1, -1), ...P(1, 1), ...P(-1, -1), ...P(1, 1), ...P(-1, 1));
+      uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const halo = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0xffb774, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    halo.renderOrder = 4;
+    scene.add(halo);
+    house.windowHalo = halo;
+  }
+  // porch: the gooseneck lamp lights the door, the letters and the step
+  const porch = new THREE.PointLight(0xffb673, 2.6, 6, 2);
+  porch.position.copy(house.lampSpot);
+  scene.add(porch);
+  // Everything indoors must receive the shadow of the shell, or the afterglow would shine
+  // straight through the roof onto furniture and people.
+  R.root.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) o.receiveShadow = true; });
+  lights.refreshShadows();
+  for (const ms of [1500, 4000, 9000]) setTimeout(lights.refreshShadows, ms);     // again once the foliage photos are in
 
   // environment reflections from the sky dome, rendered once
-  {
+  const makeEnv = () => {
     const pm = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
     envScene.add(yard.sky.clone());
     const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 16), new THREE.MeshBasicMaterial({ color: 0x15171a }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -2;
     envScene.add(ground);
+    scene.environment?.dispose();
     scene.environment = pm.fromScene(envScene, 0.04, 0.1, 1000).texture;
     pm.dispose();
-  }
+  };
+  makeEnv();
+  yard.skyReady.then(makeEnv);
 
   // ---------- room metadata: window, camera, label ----------
   const ROOMS = {};
@@ -256,6 +295,7 @@ function start() {
     const a = panel.querySelector('.link');
     if (p.url) { a.href = p.url; a.textContent = p.urlText; a.hidden = false; } else a.hidden = true;
     document.body.classList.add('in-room');
+    lights.setIndoor(true);
     panel.hidden = false;
     applyOffset();
     // hide what cannot be seen from inside: the yard ambient keeps its last frame
@@ -263,6 +303,7 @@ function start() {
   }
   function hideRoom() {
     document.body.classList.remove('in-room');
+    lights.setIndoor(false);
     panel.hidden = true;
     applyOffset();
     R.rooms.cloudroam.pad.pause();
@@ -373,7 +414,7 @@ function start() {
   let t = 0, frames = 0, acc = 0, perfChecked = false;
   const dbg = DEBUG ? $('#debug') : null;
   if (dbg) dbg.hidden = false;
-  if (Q.get('event')) setTimeout(() => yard.forceEvent(Q.get('event')), 600);
+  if (FEATURES.events && Q.get('event')) setTimeout(() => yard.forceEvent(Q.get('event')), 600);
   if (Q.get('room')) setTimeout(() => enterRoom(Q.get('room')), 300);
   if (Q.has('view')) { const v = Q.get('view').split(',').map(Number); orbit.theta = v[0] * Math.PI / 180; orbit.phi = (v[1] ?? 12) * Math.PI / 180; if (v[2]) orbit.r = v[2]; }
 
@@ -457,32 +498,77 @@ function start() {
   }
   requestAnimationFrame(frame);
   document.documentElement.classList.add('ready');
-  window.__house = { renderer, scene, camera, enterRoom, exitRoom, orbit, yard, info: () => renderer.info.render };
+  window.__house = { renderer, scene, camera, enterRoom, exitRoom, orbit, look, yard, lights, M, info: () => renderer.info.render };
+}
+
+// A small framed print for the living room: soft dusk hills, drawn once into a canvas.
+// Woven blue plaid for the bay seat: one 24 cm repeat, drawn once on a small canvas.
+function makePlaid() {
+  const n = 128, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d');
+  x.fillStyle = '#8d97a8'; x.fillRect(0, 0, n, n);
+  const band = (a, w, col) => { x.fillStyle = col; x.fillRect(a, 0, w, n); x.fillRect(0, a, n, w); };
+  band(8, 40, 'rgba(52,66,96,0.5)'); band(74, 22, 'rgba(230,224,212,0.42)');
+  band(26, 4, 'rgba(232,226,214,0.5)'); band(110, 3, 'rgba(40,52,80,0.55)'); band(60, 2, 'rgba(40,52,80,0.4)');
+  const d = x.getImageData(0, 0, n, n), a = d.data;      // weave: alternate threads a little lighter and darker
+  for (let i = 0; i < n * n; i++) {
+    const u = i % n, v = (i / n) | 0, k = (((u + v) & 1) ? 7 : -7) + ((u * 37 + v * 91) % 11) - 5;
+    a[i * 4] += k; a[i * 4 + 1] += k; a[i * 4 + 2] += k;
+  }
+  x.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+function makePrint() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 180;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 180);
+  g.addColorStop(0, '#e9dcc6'); g.addColorStop(0.55, '#e7c9a6'); g.addColorStop(1, '#c9b79a');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 180);
+  const hills = [['#b9b39c', 105, 18], ['#8f9a86', 122, 24], ['#66786c', 142, 16], ['#465a52', 160, 10]];
+  hills.forEach(([col, base, amp], k) => {
+    x.fillStyle = col; x.beginPath(); x.moveTo(0, 180);
+    for (let u = 0; u <= 256; u += 8) x.lineTo(u, base - Math.sin(u * 0.02 + k * 1.7) * amp - Math.sin(u * 0.055 + k) * amp * 0.35);
+    x.lineTo(256, 180); x.fill();
+  });
+  x.fillStyle = 'rgba(255,240,215,0.9)'; x.beginPath(); x.arc(178, 62, 13, 0, 7); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function makeMaterials(weather) {
   const S = (o) => new THREE.MeshStandardMaterial(o);
+  const W = (o) => { const m = S(o); m.userData.grain = true; return m; };   // wood: grain-aware UVs
   const wet = weather === 'rain';
-  TEX.plaster.repeat.set(0.45, 0.45); TEX.plasterBump.repeat.set(0.45, 0.45);
   const M = {
-    plaster: S({ map: TEX.plaster, bumpMap: TEX.plasterBump, bumpScale: 0.35, roughness: 0.95, color: 0xfaf6ee }),
-    paint: S({ color: 0xece4d6, roughness: 0.95 }),
-    slab: S({ color: 0xebe5da, roughness: 1 }),
-    stone: S({ map: TEX.stone, roughness: wet ? 0.5 : 0.9 }),
-    stoneDark: S({ map: TEX.stone, color: 0x8a857c, roughness: wet ? 0.5 : 0.95 }),
-    oak: S({ map: TEX.oak, roughness: 0.62 }),
-    oakDark: S({ map: TEX.oak, color: 0x7d5c42, roughness: 0.6 }),
-    oakDoor: S({ map: TEX.oak, color: 0xd09a62, roughness: 0.55 }),
-    deck: S({ map: TEX.oak, color: 0x9a7556, roughness: wet ? 0.4 : 0.8 }),
-    planks: S({ map: TEX.planks, roughness: 0.55 }),
-    planksPale: S({ map: TEX.planks, color: 0xe8dcc8, roughness: 0.6 }),
-    alu: S({ color: 0x1c1e21, metalness: 0.6, roughness: 0.42 }),
+    // lime render: warm white. The photo is slightly yellow, the tint pulls it to ivory.
+    plaster: S({ map: TEX.plaster, bumpMap: TEX.plaster, bumpScale: 1.2, roughness: 0.96, color: 0xfff6ea }),
+    paint: S({ color: 0xf6ecdc, roughness: 0.95 }),
+    slab: S({ color: 0xf1e8da, roughness: 1 }),
+    stone: S({ map: TEX.stone, roughness: wet ? 0.5 : 0.88 }),
+    boulder: S({ map: TEX.stone, bumpMap: TEX.stone, bumpScale: 3, color: 0x8f8b86, roughness: 0.95 }),
+    stoneDark: S({ map: TEX.stone, color: 0x9a948a, roughness: wet ? 0.5 : 0.95 }),
+    oak: W({ map: TEX.oak, roughness: 0.6, color: 0xe9dccb }),
+    oakDark: W({ map: TEX.walnut, color: 0xffffff, roughness: 0.5 }),
+    oakDoor: W({ map: TEX.oak, color: 0xe2b27c, roughness: 0.5 }),
+    deck: W({ map: TEX.oak, color: 0xb08a66, roughness: wet ? 0.4 : 0.8 }),
+    planks: S({ map: TEX.planks, roughness: 0.5, color: 0xf0dcc0 }),
+    planksPale: S({ map: TEX.planks, color: 0xfff0dc, roughness: 0.6 }),
+    alu: S({ color: 0x1b1c1e, metalness: 0.55, roughness: 0.45 }),
     aluLight: S({ color: 0xb9bdc3, metalness: 0.85, roughness: 0.3 }),
-    glass: S({ color: 0x9fb2c6, transparent: true, opacity: 0.1, roughness: 0.04, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
+    // Glass only adds its reflection (black base, additive): faint head-on, stronger at a
+    // glancing angle, so the rooms stay clear and the panes still read as glass.
+    glass: S({ color: 0x000000, roughness: 0.06, metalness: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 2.6 }),
     frost: new THREE.MeshBasicMaterial({ color: 0xd9a46a, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
     skyGlass: S({ color: 0x1a2436, metalness: 0.3, roughness: 0.05, emissive: 0x5a4a38, emissiveIntensity: 0.35 }),
-    roof: S({ map: TEX.roof, metalness: 0.55, roughness: wet ? 0.28 : 0.45 }),
-    roofTrim: S({ color: 0x2a2e33, metalness: 0.5, roughness: 0.5 }),
+    // zinc: plain colour with a little tonal patina; the standing seams are real geometry
+    roof: S({ map: TEX.patina, metalness: 0.3, roughness: wet ? 0.28 : 0.55, color: 0x7d838c }),
+    roofTrim: S({ color: 0x3a3d42, metalness: 0.4, roughness: 0.5 }),
+    roofSeam: S({ color: 0x8a9099, metalness: 0.3, roughness: 0.5 }),
+    gutter: S({ color: 0x3a3d42, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide }),
+    soffit: S({ color: 0xe9e2d6, roughness: 1 }),
+    lampShade: S({ color: 0x18191b, metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide, emissive: 0x3a2a18, emissiveIntensity: 0.6 }),
     brass: S({ color: 0xd2a861, metalness: 1, roughness: 0.3, envMapIntensity: 1.4 }),
     black: S({ color: 0x0f1012, roughness: 0.45 }),
     blackMetal: S({ color: 0x18191b, metalness: 0.7, roughness: 0.45 }),
@@ -490,17 +576,17 @@ function makeMaterials(weather) {
     bulb: new THREE.MeshBasicMaterial({ color: 0xffdfae, toneMapped: false }),
     flame: new THREE.MeshBasicMaterial({ color: 0xffc46a, toneMapped: false }),
     hit: new THREE.MeshBasicMaterial({ visible: false }),
-    fabricGreen: S({ color: 0x3e5a3d, roughness: 1, bumpMap: TEX.fabric, bumpScale: 0.6 }),
-    fabricGrey: S({ color: 0x55595f, roughness: 1 }),
-    fabricCream: S({ color: 0xdcd2c0, roughness: 1, bumpMap: TEX.fabric, bumpScale: 0.5 }),
-    fabricBlue: S({ color: 0x6f8fb3, roughness: 1 }),
-    fabricRed: S({ color: 0x8c2e2a, roughness: 1 }),
-    rug: S({ color: 0x8b7c69, roughness: 1, bumpMap: TEX.fabric, bumpScale: 0.8 }),
-    rugKid: S({ color: 0xb6c6d6, roughness: 1 }),
-    tatami: S({ color: 0xbfae73, roughness: 0.95, bumpMap: TEX.fabric, bumpScale: 0.6 }),
+    fabricGreen: S({ map: TEX.boucle, color: 0xcfe0c4, roughness: 1 }),
+    fabricGrey: S({ map: TEX.linen, color: 0x6c6f74, roughness: 1 }),
+    fabricCream: S({ map: TEX.linen, color: 0xfff6e6, roughness: 1 }),
+    fabricBlue: S({ map: TEX.linen, color: 0x7f9dc0, roughness: 1 }),
+    fabricRed: S({ map: TEX.linen, color: 0xa03a34, roughness: 1 }),
+    rug: S({ map: TEX.linen, color: 0xb9a78e, roughness: 1 }),
+    rugKid: S({ map: TEX.linen, color: 0xc2d0de, roughness: 1 }),
+    tatami: S({ map: TEX.linen, color: 0xd9c27e, roughness: 0.95 }),
     ceramic: S({ color: 0xf1eee8, roughness: 0.3 }),
     ceramicDark: S({ color: 0x3e4a52, roughness: 0.4 }),
-    shade: S({ color: 0xfff1db, emissive: 0xffc68a, emissiveIntensity: 0.9, side: THREE.DoubleSide, roughness: 1 }),
+    shade: S({ map: TEX.linen, color: 0xfff1db, emissive: 0xffc68a, emissiveMap: TEX.linen, emissiveIntensity: 1.15, side: THREE.DoubleSide, roughness: 1 }),
     shadeDark: S({ color: 0x24272b, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide }),
     paintingA: S({ color: 0x7a8d9a, roughness: 0.8 }),
     bookA: S({ color: 0x7a2e2a, roughness: 0.8 }),
@@ -511,6 +597,18 @@ function makeMaterials(weather) {
     curtainGlow: new THREE.MeshBasicMaterial({ color: 0xa8743f, side: THREE.DoubleSide }),
     sheer: S({ color: 0xf2e2c6, emissive: 0xb88550, emissiveIntensity: 0.75, transparent: true, opacity: 0.82, side: THREE.DoubleSide, roughness: 1 }),
     paperLantern: new THREE.MeshBasicMaterial({ color: 0xffd9a3, toneMapped: false }),
+    curtain: S({ map: TEX.linen, color: 0xfff4e2, roughness: 1, side: THREE.DoubleSide, emissive: 0x7a5630, emissiveIntensity: 0.55 }),
+    terracotta: S({ color: 0xb06a48, roughness: 0.85 }),
+    twig: S({ color: 0x4a3626, roughness: 0.9 }),
+    blossom: S({ color: 0xf6d5d0, roughness: 0.7 }),
+    blossomWhite: S({ color: 0xfbf6ea, roughness: 0.7 }),
+    wicker: S({ map: TEX.linen, color: 0xc49a5e, roughness: 0.9 }),
+    tea: S({ color: 0x8a4a14, roughness: 0.15 }),
+    teaGlass: S({ color: 0xd08a3a, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.6, envMapIntensity: 1.5 }),
+    globe: S({ color: 0x9c8a62, roughness: 0.6 }),
+    print: S({ map: makePrint(), roughness: 0.9 }),
+    plaid: (() => { const t = makePlaid(); t.repeat.set(1 / 0.24, 1 / 0.24); return S({ map: t, roughness: 1 }); })(),
+    plaidPillow: (() => { const t = makePlaid(); t.repeat.set(5, 3); return S({ map: t, roughness: 1 }); })(),
   };
   M.plaster.envMapIntensity = 0.5; M.paint.envMapIntensity = 0.4; M.slab.envMapIntensity = 0.4;
   return M;

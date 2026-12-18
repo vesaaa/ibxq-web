@@ -1,8 +1,8 @@
 // The five rooms: furniture, the person, the product screen, one warm light, a fixed
 // room-mode camera, and a small behaviour loop that makes person and product interact.
 import * as THREE from '../../../vendor/three.module.min.js';
-import { Batch, worldUV, TEX, clamp, smooth } from './util.js';
-import { F1, F2, F3, HW, HD } from './house.js';
+import { Batch, worldUV, TEX, clamp, smooth, photoTex } from './util.js';
+import { F1, F2, F3, HW, HD, PITCH, roofY } from './house.js';
 import { makePerson, poseSeated, poseCrossLegged, poseKneeling } from './people.js';
 import { makeTV, makeLaptop, makeIPad, makeFlip, labReport, folderLabel } from './screens.js';
 
@@ -10,11 +10,11 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Fixed camera per room (position, look target). Look-around limits are applied in main.js.
 export const ROOM_CAMS = {
-  vstv: { pos: V(0.82, F1 + 1.62, 2.02), target: V(-3.7, F1 + 1.2, 3.25), fov: 42 },
-  vsterm: { pos: V(-2.12, F2 + 1.36, -0.38), target: V(-2.86, F2 + 0.84, -1.5), fov: 40 },
-  cloudroam: { pos: V(1.3, F2 + 1.5, -4.9), target: V(0.4, F2 + 0.8, -5.4), fov: 42 },
-  homealtar: { pos: V(3.05, F3 + 1.22, 0.98), target: V(2.08, F3 + 0.72, -0.62), fov: 44 },
-  vitatome: { pos: V(0.72, F1 + 1.95, -2.42), target: V(2.2, F1 + 0.74, -1.42), fov: 44 },
+  vstv: { pos: V(0.62, F1 + 1.56, 2.3), target: V(-3.7, F1 + 1.3, 3.55), fov: 40 },
+  vsterm: { pos: V(-2.16, F2 + 1.32, -0.36), target: V(-2.8, F2 + 0.88, -1.45), fov: 27 },
+  cloudroam: { pos: V(1.3, F2 + 1.3, -4.92), target: V(0.3, F2 + 0.98, -5.13), fov: 44 },
+  homealtar: { pos: V(2.92, F3 + 1.06, 1.12), target: V(2.1, F3 + 0.8, -0.62), fov: 31 },
+  vitatome: { pos: V(1.77, F1 + 1.5, -1.02), target: V(2.48, F1 + 0.83, -1.54), fov: 36 },
 };
 
 export function buildRooms(scene, M, quality) {
@@ -26,7 +26,7 @@ export function buildRooms(scene, M, quality) {
   const floor = (x0, x1, z0, z1, y, mat = M.planks) => {
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) * 0.5, uv.getY(i) * (z1 - z0) * 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0));
     B.add(g, mat, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition((x0 + x1) / 2, y + 0.004, (z0 + z1) / 2));
   };
   const wallX = (x, z0, z1, y0, y1, mat = M.paint) => box(0.12, y1 - y0, z1 - z0, mat, x, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -44,6 +44,40 @@ export function buildRooms(scene, M, quality) {
     return sp;
   };
   const C1 = F2 - 0.25, C2 = F3 - 0.25;   // ceilings
+  // Photo detail on the people: knit or woven cloth on the clothes, strands on the hair.
+  // The maps are mid-grey, so colours are lifted a little to land where they were; hair gets
+  // a lower roughness so lamp light picks out a sheen instead of leaving a flat dark cap.
+  const dress = (person, top = 'knit') => {
+    const { M: pm } = person;
+    const set = (m, map, gain, bump) => { if (!m) return; m.map = map; m.bumpMap = map; m.bumpScale = bump; m.color.multiplyScalar(gain); m.needsUpdate = true; };
+    set(pm.top, top === 'knit' ? TEX.knit : TEX.cloth, 1.5, top === 'knit' ? 2.2 : 0.8);
+    set(pm.bottom, TEX.cloth, 1.5, 0.8);
+    set(pm.hair, TEX.hair, 2.1, 1.6);
+    if (pm.hair) pm.hair.roughness = 0.48;
+  };
+  // pleated curtain panel; axis 'x' hangs along x (in front of a north/south wall), 'z' along z
+  const curtain = (axis, a0, a1, at, y0, y1) => {
+    const w = a1 - a0, g = new THREE.PlaneGeometry(w, y1 - y0, Math.max(8, Math.round(w * 40)), 1);
+    const p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) { p.setZ(i, Math.sin(p.getX(i) * 44) * 0.022); uv.setXY(i, uv.getX(i) * w * 1.6, uv.getY(i) * (y1 - y0)); }
+    g.computeVertexNormals();
+    const m = new THREE.Matrix4();
+    if (axis === 'z') m.makeRotationY(Math.PI / 2);
+    m.setPosition(axis === 'x' ? (a0 + a1) / 2 : at, (y0 + y1) / 2, axis === 'x' ? at : (a0 + a1) / 2);
+    B.add(g, M.curtain, m);
+  };
+  // house plants: a few alpha cards of the shrub photo (one shared material for all rooms)
+  const leafMat = new THREE.MeshStandardMaterial({ map: photoTex('shrub.jpg'), alphaMap: photoTex('shrub-a.png', false), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, color: 0xc8d8b0 });
+  const plant = (x, y, z, r, n = 4, drop = 0) => {
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.PlaneGeometry(r * 2, r * 2 + drop);
+      // every card gets the same up-facing normal: with real face normals a double-sided
+      // card is lit on one side only and the bush splits into a bright and a dark half
+      { const nn = g.attributes.normal; for (let k = 0; k < nn.count; k++) nn.setXYZ(k, 0, 1, 0); }
+      B.add(g, leafMat, new THREE.Matrix4().makeRotationY((i / n) * Math.PI + 0.3).setPosition(x + Math.sin(i * 2.4) * r * 0.25, y + r * 0.8 - drop / 2 + Math.cos(i * 1.7) * r * 0.15, z + Math.cos(i * 2.4) * r * 0.25));
+    }
+  };
+  const ball = (r, mat, x, y, z, sy = 1, seg = 12) => B.add(new THREE.SphereGeometry(r, seg, Math.max(6, seg - 4)).scale(1, sy, 1), mat, new THREE.Matrix4().makeTranslation(x, y, z));
 
   // ============ partitions shared by all rooms ============
   // ground floor
@@ -63,47 +97,100 @@ export function buildRooms(scene, M, quality) {
   // ============ 1. Living room · grandpa · VsTV ============
   {
     const tv = makeTV();
-    const tz = 3.05, ty = F1 + 1.45;
-    box(0.05, 0.86, 1.5, M.black, -HW + 0.29, ty, tz);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.44, 0.81), tv.mat);
-    scr.rotation.y = Math.PI / 2; scr.position.set(-HW + 0.32, ty, tz); root.add(scr);
-    const ov = new THREE.Mesh(new THREE.PlaneGeometry(1.44, 0.81), tv.ovMat);
-    ov.rotation.y = Math.PI / 2; ov.position.set(-HW + 0.322, ty, tz); ov.renderOrder = 3; root.add(ov);
-    // console, rug, coffee table, tea
-    box(0.42, 0.44, 1.9, M.oakDark, -HW + 0.48, F1 + 0.22, tz);
-    box(0.4, 0.02, 1.86, M.black, -HW + 0.48, F1 + 0.23, tz);
-    box(2.6, 0.012, 2.0, M.rug, -1.95, F1 + 0.006, 3.0);
-    box(0.62, 0.04, 1.0, M.oak, -1.6, F1 + 0.4, 3.75);
-    for (const [dx, dz] of [[-0.26, -0.44], [0.26, -0.44], [-0.26, 0.44], [0.26, 0.44]]) box(0.04, 0.38, 0.04, M.oak, -1.6 + dx, F1 + 0.19, 3.75 + dz);
-    cyl(0.07, 0.08, 0.1, M.ceramic, -1.55, F1 + 0.47, 3.6, 14);
-    cyl(0.035, 0.03, 0.05, M.ceramic, -1.72, F1 + 0.445, 3.85, 10);
-    cyl(0.035, 0.03, 0.05, M.ceramic, -1.45, F1 + 0.445, 3.95, 10);
+    const tz = 3.05, ty = F1 + 1.5;
+    const TW = 1.88, TH = 1.058;                    // 85-inch panel
+    box(0.035, TH + 0.03, TW + 0.03, M.black, -HW + 0.285, ty, tz);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(TW, TH), tv.mat);
+    scr.rotation.y = Math.PI / 2; scr.position.set(-HW + 0.305, ty, tz); root.add(scr);
+    const ov = new THREE.Mesh(new THREE.PlaneGeometry(TW, TH), tv.ovMat);
+    ov.rotation.y = Math.PI / 2; ov.position.set(-HW + 0.307, ty, tz); ov.renderOrder = 3; root.add(ov);
+    // walnut console on legs, three doors
+    const cx = -HW + 0.5;
+    box(0.44, 0.38, 2.5, M.oakDark, cx, F1 + 0.37, tz);
+    box(0.46, 0.025, 2.54, M.oakDark, cx, F1 + 0.572, tz);
+    for (const dz of [-0.42, 0.42]) box(0.006, 0.34, 0.008, M.black, cx + 0.222, F1 + 0.37, tz + dz);
+    for (const dz of [-1.1, 1.1]) for (const dx of [-0.15, 0.15]) box(0.035, 0.18, 0.035, M.oakDark, cx + dx, F1 + 0.09, tz + dz);
+    // on the console: vase with a blossom branch, a brass pot, two books
+    cyl(0.045, 0.07, 0.24, M.ceramicDark, cx, F1 + 0.705, tz - 1.02, 14);
+    ball(0.065, M.ceramicDark, cx, F1 + 0.66, tz - 1.02, 1.1);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.3, len = 0.42 + (i % 3) * 0.1, tx = Math.sin(a) * 0.16, tzz = Math.cos(a) * 0.14;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(cx + tx * 0.5, F1 + 0.82 + len / 2, tz - 1.02 + tzz * 0.5),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(tzz * 1.2, 0, -tx * 1.2)), new THREE.Vector3(1, 1, 1));
+      B.add(new THREE.CylinderGeometry(0.003, 0.005, len, 4), M.twig, m);
+      for (let k = 0; k < 5; k++) ball(0.016, M.blossom, cx + tx * (0.55 + k * 0.13) + Math.sin(k * 5 + i) * 0.02, F1 + 0.95 + k * len * 0.17, tz - 1.02 + tzz * (0.55 + k * 0.13) + Math.cos(k * 3 + i) * 0.02, 1, 6);
+    }
+    ball(0.085, M.brass, cx + 0.02, F1 + 0.655, tz - 0.6, 0.85, 14);
+    cyl(0.04, 0.05, 0.03, M.brass, cx + 0.02, F1 + 0.735, tz - 0.6, 12);
+    box(0.2, 0.035, 0.28, M.bookC, cx, F1 + 0.602, tz + 0.95, 0.1);
+    box(0.19, 0.03, 0.26, M.bookB, cx, F1 + 0.634, tz + 0.96, -0.08);
+    // oak shelf above the TV with books, pots and a trailing plant
+    const sy = ty + TH / 2 + 0.3;
+    box(0.24, 0.035, 2.3, M.oak, -HW + 0.37, sy, tz);
+    for (let i = 0; i < 7; i++) box(0.17, 0.2 + (i % 3) * 0.025, 0.035 + (i % 2) * 0.012, [M.bookA, M.bookC, M.bookB, M.bookC][i % 4], -HW + 0.36, sy + 0.12 + (i % 3) * 0.012, tz - 0.25 + i * 0.052);
+    cyl(0.07, 0.055, 0.12, M.ceramic, -HW + 0.37, sy + 0.08, tz + 0.55, 12);
+    ball(0.07, M.ceramicDark, -HW + 0.37, sy + 0.08, tz - 0.62, 0.9);
+    cyl(0.075, 0.06, 0.11, M.terracotta, -HW + 0.38, sy + 0.073, tz + 1.0, 12);
+    plant(-HW + 0.4, sy + 0.1, tz + 1.0, 0.2, 4);
+    plant(-HW + 0.42, sy - 0.02, tz + 1.12, 0.17, 3, 0.75);
+    // rug, coffee table with a tea set
+    box(2.6, 0.012, 2.2, M.rug, -1.95, F1 + 0.006, 3.1);
+    box(0.62, 0.04, 1.0, M.oakDark, -1.6, F1 + 0.4, 3.75);
+    for (const [dx, dz] of [[-0.26, -0.44], [0.26, -0.44], [-0.26, 0.44], [0.26, 0.44]]) box(0.04, 0.38, 0.04, M.oakDark, -1.6 + dx, F1 + 0.19, 3.75 + dz);
+    cyl(0.15, 0.15, 0.012, M.wicker, -1.55, F1 + 0.426, 3.62, 20);
+    ball(0.075, M.ceramicDark, -1.55, F1 + 0.49, 3.62, 0.8, 14);
+    cyl(0.02, 0.03, 0.02, M.ceramicDark, -1.55, F1 + 0.555, 3.62, 10);
+    B.add(new THREE.CylinderGeometry(0.01, 0.016, 0.09, 6), M.ceramicDark, new THREE.Matrix4().makeRotationX(-0.9).setPosition(-1.55, F1 + 0.5, 3.54));
+    cyl(0.042, 0.03, 0.05, M.ceramic, -1.72, F1 + 0.445, 3.88, 12);
+    cyl(0.062, 0.062, 0.008, M.ceramic, -1.72, F1 + 0.424, 3.88, 14);
+    cyl(0.036, 0.036, 0.004, M.tea, -1.72, F1 + 0.466, 3.88, 12);
+    box(0.17, 0.03, 0.24, M.bookA, -1.5, F1 + 0.435, 4.05, 0.3);
     // armchair (green fabric), facing west
     const ax = -0.45, az = tz;
     box(0.78, 0.42, 0.82, M.fabricGreen, ax, F1 + 0.21, az);
     box(0.2, 0.86, 0.86, M.fabricGreen, ax + 0.36, F1 + 0.6, az, 0, 0, -0.12);
     box(0.78, 0.6, 0.14, M.fabricGreen, ax, F1 + 0.52, az - 0.42);
     box(0.78, 0.6, 0.14, M.fabricGreen, ax, F1 + 0.52, az + 0.42);
-    // floor lamp + plant + painting
-    cyl(0.015, 0.015, 1.45, M.blackMetal, 0.1, F1 + 0.72, 4.3, 8);
+    // floor lamp by the armchair, tripod lamp beside the TV, a potted plant, a framed print
+    cyl(0.012, 0.012, 1.45, M.blackMetal, 0.1, F1 + 0.72, 4.3, 8);
     cyl(0.16, 0.16, 0.02, M.blackMetal, 0.1, F1 + 0.01, 4.3, 16);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, 0.3, 20, 1, true), M.shade);
     shade.position.set(0.1, F1 + 1.55, 4.3); root.add(shade);
     glowSprite(0.1, F1 + 1.5, 4.3, 0.9, 0xffc27a, 0.5);
-    cyl(0.17, 0.13, 0.36, M.ceramicDark, -3.3, F1 + 0.18, 4.35, 16);
-    box(1.0, 0.7, 0.03, M.paintingA, -1.6, F1 + 1.65, 1.27);
-    const l = light(-0.4, F1 + 2.1, 4.0, 0xffb46b, 7, 7.5);
+    {
+      const lx = -3.28, lz = 4.38, top = F1 + 1.18;
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.094 + 0.5, fx = Math.cos(a) * 0.24, fz = Math.sin(a) * 0.24;
+        const d = new THREE.Vector3(-fx, top - F1, -fz), len = d.length();
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(lx + fx / 2, F1 + (top - F1) / 2, lz + fz / 2),
+          new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1));
+        B.add(new THREE.CylinderGeometry(0.014, 0.018, len, 6), M.oak, m);
+      }
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.36, 24, 1, true), M.shade);
+      sh.position.set(lx, top + 0.2, lz); root.add(sh);
+      glowSprite(lx, top + 0.16, lz, 1.1, 0xffc27a, 0.55);
+    }
+    cyl(0.2, 0.15, 0.36, M.terracotta, -3.3, F1 + 0.18, 1.72, 16);
+    plant(-3.3, F1 + 0.42, 1.72, 0.42, 5);
+    box(0.9, 0.66, 0.03, M.oak, -1.6, F1 + 1.62, 1.275);
+    box(0.82, 0.58, 0.012, M.print, -1.6, F1 + 1.62, 1.292);
+    curtain('x', -3.46, -2.95, HD - 0.37, F1 + 0.03, F1 + 2.68);
+    curtain('x', 0.14, 0.66, HD - 0.37, F1 + 0.03, F1 + 2.68);
+    const l = light(-1.5, F1 + 1.95, 4.15, 0xffc48a, 8.5, 8);
     const tvGlow = light(-3.0, ty, tz, 0x8fb0d0, 1.6, 3.2);
-    const P = makePerson({ top: 0x8a7458, bottom: 0x6f6a62, hair: 0xb8b4ad, hairStyle: 'grey', skin: 0xd3a487, glasses: true, cardigan: true });
+    const P = makePerson({ top: 0x8a7458, bottom: 0x6f6a62, hair: 0xb8b4ad, hairStyle: 'grey', skin: 0xd3a487, glasses: true, cardigan: true, build: 'elder-m', handR: 'remote', handL: { pose: 'relaxed', roll: 0.3 } });
+    dress(P, 'knit');
     const g = P.root;
     g.position.set(ax - 0.02, F1 + 0.5, az); g.rotation.y = -Math.PI / 2;
     poseSeated(P.P, { knee: 1.45 });
     P.P.spine.rotation.x = -0.18;
-    P.P.shR.rotation.set(-0.25, 0, 0.12); P.P.elR.rotation.set(-1.05, 0, 0);
-    P.P.shL.rotation.set(-0.3, 0, -0.1); P.P.elL.rotation.set(-1.15, 0.3, 0);
+    P.P.shR.rotation.set(-0.25, 0.35, 0.12); P.P.elR.rotation.set(-1.05, 0, 0);
+    P.P.shL.rotation.set(-0.12, 0, -0.1); P.P.elL.rotation.set(-0.95, 0.3, 0);     // left hand rests on the thigh
     const remote = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.02, 0.17), M.black);
-    remote.position.set(0, -0.07, 0.06); remote.rotation.x = Math.PI / 2;
-    P.P.wrR.add(remote);
+    // the hand's prop anchor: z along the remote, y out of the buttons. Aim it at the TV,
+    // buttons toward his eyes (spine frame: x left, y up, z forward)
+    P.hold('R', null, [0.05, 0.25, 0.97], [0, 0.9, -0.3]);
+    P.P.gripR.add(remote);
     root.add(g);
     let timer = 4, phase = 0, pt = 0, guidePending = false;
     rooms.vstv = {
@@ -146,7 +233,7 @@ export function buildRooms(scene, M, quality) {
 
   // ============ 2. Dining · mom · Vitatome ============
   {
-    const tx = 2.1, tz = -1.7;
+    const tx = 2.7, tz = -1.7;      // close to the east doors, so she reads from outside
     box(0.95, 0.05, 2.1, M.oak, tx, F1 + 0.74, tz);
     for (const [dx, dz] of [[-0.4, -0.95], [0.4, -0.95], [-0.4, 0.95], [0.4, 0.95]]) box(0.06, 0.72, 0.06, M.oak, tx + dx, F1 + 0.36, tz + dz);
     // chairs
@@ -185,7 +272,19 @@ export function buildRooms(scene, M, quality) {
     fold('爸爸', tx + 0.25, tz - 0.75, Math.PI / 2 - 0.05);
     fold('奶奶', tx + 0.3, tz - 0.42, Math.PI / 2 + 0.08);
     fold('爷爷', tx - 0.1, tz + 0.85, Math.PI / 2 - 0.12);
-    cyl(0.04, 0.035, 0.09, M.ceramic, tx - 0.25, F1 + 0.81, tz - 0.45, 12);
+    // glass of tea on a saucer, a vase of white blossom at the far end, curtains at the doors
+    cyl(0.04, 0.034, 0.085, M.teaGlass, tx + 0.02, F1 + 0.81, tz - 0.52, 14);
+    cyl(0.06, 0.06, 0.008, M.ceramic, tx + 0.02, F1 + 0.77, tz - 0.52, 14);
+    cyl(0.04, 0.06, 0.2, M.teaGlass, tx - 0.1, F1 + 0.87, tz - 0.86, 12);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.1, sx = Math.sin(a) * 0.13, sz = Math.cos(a) * 0.12, len = 0.34 + (i % 3) * 0.07;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(tx - 0.1 + sx * 0.5, F1 + 0.92 + len / 2, tz - 0.86 + sz * 0.5),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(sz * 1.3, 0, -sx * 1.3)), new THREE.Vector3(1, 1, 1));
+      B.add(new THREE.CylinderGeometry(0.003, 0.004, len, 4), M.twig, m);
+      for (let k = 0; k < 5; k++) ball(0.017, M.blossomWhite, tx - 0.1 + sx * (0.5 + k * 0.14) + Math.sin(k * 4 + i) * 0.02, F1 + 1.02 + k * len * 0.16, tz - 0.86 + sz * (0.5 + k * 0.14) + Math.cos(k * 5 + i) * 0.02, 1, 6);
+    }
+    curtain('z', -3.95, -3.5, HW - 0.37, F1 + 0.04, F1 + 2.52);
+    curtain('z', 0.3, 0.74, HW - 0.37, F1 + 0.04, F1 + 2.52);
     // pendant
     const pend = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 24, 1, true), M.shadeDark);
     pend.position.set(tx, F1 + 1.85, tz); root.add(pend);
@@ -193,31 +292,26 @@ export function buildRooms(scene, M, quality) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), M.bulb);
     bulb.position.set(tx, F1 + 1.78, tz); root.add(bulb);
     glowSprite(tx, F1 + 1.74, tz, 0.8, 0xffc27a, 0.45);
-    const l = light(tx, F1 + 1.7, tz, 0xffbf80, 7, 7);
+    const l = light(tx, F1 + 1.7, tz, 0xffcf9c, 7, 7);
     // utility room behind frosted glass: just a warm glow plane
     const fr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), M.curtainGlow);
     fr.rotation.y = Math.PI / 2; fr.position.set(-HW + 0.55, 1.95, -3.1); root.add(fr);
-    const P = makePerson({ top: 0xe6dccb, bottom: 0x4c5466, hair: 0x2e231c, hairStyle: 'bun', skin: 0xe0b297, glasses: true, sleeve: 'long' });
+    const P = makePerson({ top: 0xe6dccb, bottom: 0x4c5466, hair: 0x2e231c, hairStyle: 'bun', skin: 0xe0b297, glasses: true, sleeve: 'long', build: 'adult-f', handR: 'phone', handL: { pose: 'flat', roll: 0.2 } });
+    dress(P, 'knit');
     const g = P.root;
     g.position.set(tx - 0.74, F1 + 0.5, tz + 0.2); g.rotation.y = Math.PI / 2;
     poseSeated(P.P, { knee: 1.5 });
     P.P.spine.rotation.x = 0.12;
-    P.P.shR.rotation.set(-0.55, 0, 0.1); P.P.elR.rotation.set(-1.0, 0, 0);
     P.P.shL.rotation.set(-0.8, 0, -0.12); P.P.elL.rotation.set(-0.75, 0, 0);
     const vita = makeFlip('vita-1.jpg', 'vita-2.jpg');
     const phone = new THREE.Group();
     phone.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.008), M.black));
     const ps = new THREE.Mesh(new THREE.PlaneGeometry(0.069, 0.148), vita.mat);
     ps.position.z = 0.0045; phone.add(ps);
-    // the phone sits in her right hand just above the table, screen tilted up toward her
-    {
-      const n = new THREE.Vector3(-0.55, 1, 0.1).normalize();
-      const up = new THREE.Vector3(1, 0, -0.15); up.addScaledVector(n, -up.dot(n)).normalize();
-      const right = new THREE.Vector3().crossVectors(up, n);
-      phone.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, n));
-      phone.position.set(tx - 0.36, F1 + 0.86, tz + 0.2);
-      root.add(phone);
-    }
+    // the phone lies in her right hand above the table edge, screen tilted up toward her eyes
+    // (spine frame: x left, y up, z forward): phone centre, screen normal, phone-up, elbow side
+    P.hold('R', [0, 0.336, 0.362], [0, 0.763, -0.646], [0, 0.646, 0.763], [-0.6, -1, -0.2]);
+    P.P.gripR.add(phone);
     root.add(g);
     let timer = 3, phase = 0, pt = 0;
     const slide0 = slide.position.clone();
@@ -279,7 +373,16 @@ export function buildRooms(scene, M, quality) {
     const ls = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.13, 18, 1, true), M.brass);
     ls.position.set(-3.27, F2 + 1.22, dz + 0.5); ls.rotation.x = 0.5; root.add(ls);
     glowSprite(-3.27, F2 + 1.15, dz + 0.55, 0.5, 0xffc27a, 0.5);
-    cyl(0.07, 0.06, 0.1, M.ceramicDark, -2.05, F2 + 0.81, dz + 0.5, 12);
+    cyl(0.042, 0.036, 0.085, M.ceramicDark, -2.08, F2 + 0.803, dz + 0.5, 14);
+    cyl(0.036, 0.036, 0.004, M.tea, -2.08, F2 + 0.842, dz + 0.5, 12);
+    B.add(new THREE.TorusGeometry(0.026, 0.006, 6, 12, Math.PI), M.ceramicDark, new THREE.Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-2.038, F2 + 0.803, dz + 0.5));
+    // wall shelf over the desk: books, a small plant, a globe
+    box(1.7, 0.03, 0.22, M.oak, -2.55, F2 + 1.72, dz + 0.17);
+    for (let i = 0; i < 11; i++) box(0.035 + (i % 3) * 0.01, 0.21 + (i % 4) * 0.02, 0.16, [M.bookB, M.bookC, M.bookA, M.paintingA][i % 4], -3.3 + i * 0.052, F2 + 1.845 + (i % 4) * 0.01, dz + 0.16);
+    cyl(0.06, 0.05, 0.1, M.terracotta, -2.25, F2 + 1.785, dz + 0.17, 12);
+    plant(-2.25, F2 + 1.8, dz + 0.19, 0.17, 4);
+    ball(0.085, M.globe, -1.9, F2 + 1.86, dz + 0.17, 1, 16);
+    cyl(0.05, 0.06, 0.035, M.brass, -1.9, F2 + 1.752, dz + 0.17, 12);
     // books on the desk + a tall shelf on the east wall
     for (let i = 0; i < 6; i++) box(0.04, 0.24 + (i % 3) * 0.02, 0.17, [M.bookA, M.bookB, M.bookC][i % 3], -1.82 - i * 0.045, F2 + 0.88, dz + 0.16);
     box(0.32, 2.2, 1.8, M.oakDark, -1.4, F2 + 1.1, 1.4);
@@ -290,12 +393,13 @@ export function buildRooms(scene, M, quality) {
     box(0.46, 0.5, 0.05, M.fabricGrey, -2.62, F2 + 0.78, -0.3, 0, -0.12);
     // plant by the window
     cyl(0.14, 0.11, 0.3, M.ceramic, -3.45, F2 + 0.15, 3.9, 14);
-    const l = light(-3.1, F2 + 1.4, -0.9, 0xffb46b, 4.5, 6);
-    const back = light(-2.4, F2 + 2.3, 2.4, 0xffc890, 2.2, 5);
+    const l = light(-3.1, F2 + 1.4, -0.9, 0xffc48a, 4.5, 6);
+    const back = light(-1.9, F2 + 2.2, 0.5, 0xffc890, 3.4, 5);   // ceiling light behind the desk: lifts his back and shoulders
     void back;
-    const P = makePerson({ top: 0x48523f, bottom: 0x2e3440, hair: 0x1d1a18, hairStyle: 'short', skin: 0xd6a688, glasses: true });
+    const P = makePerson({ top: 0x6c6e72, bottom: 0x2e3440, hair: 0x1d1a18, hairStyle: 'short', skin: 0xd6a688, glasses: true, build: 'adult-m', handR: { pose: 'type', roll: 0.15 }, handL: { pose: 'type', roll: 0.15 } });
+    dress(P, 'cloth');
     const g = P.root;
-    g.position.set(-2.62, F2 + 0.55, -0.55); g.rotation.y = Math.PI;
+    g.position.set(-2.68, F2 + 0.55, -0.76); g.rotation.y = Math.PI;     // close enough for the fingers to reach the keys
     poseSeated(P.P, { knee: 1.6 });
     P.P.spine.rotation.x = 0.1;
     for (const s of ['L', 'R']) { P.P['sh' + s].rotation.set(-0.62, 0, s === 'L' ? -0.18 : 0.18); P.P['el' + s].rotation.set(-1.05, 0, 0); }
@@ -339,9 +443,16 @@ export function buildRooms(scene, M, quality) {
     for (let i = 0; i < 4; i++) box(0.12, 0.12, 0.12, [M.bookA, M.bookB, M.bookC, M.paintingA][i], 2.0, F2 + 1.27, -3.3 + i * 0.2);
     // cushion + pillows on the bay seat
     const seatY = F2 + 0.5 + 0.02;
-    box(3.1, 0.1, 0.95, M.fabricCream, 0, seatY + 0.05, -HD - 0.3);
-    box(0.4, 0.3, 0.14, M.fabricBlue, 1.38, seatY + 0.25, -HD - 0.35, 0.3);
-    box(0.35, 0.28, 0.12, M.fabricGreen, -1.35, seatY + 0.24, -HD - 0.3, -0.4);
+    box(3.1, 0.1, 0.95, M.plaid, 0, seatY + 0.05, -HD - 0.3);
+    for (const [mat, x, z, ry, w] of [[M.plaidPillow, -0.92, -HD - 0.45, 0.25, 0.22], [M.fabricCream, -1.38, -HD - 0.3, -0.5, 0.2]]) {
+      const g = new THREE.SphereGeometry(1, 14, 10).scale(w, w * 0.78, 0.075);
+      B.add(g, mat, new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeRotationX(-0.25)).setPosition(x, seatY + 0.27, z));
+    }
+    // paper lantern lamp on a stool by the bay
+    cyl(0.16, 0.16, 0.03, M.oak, -1.25, F2 + 0.42, -4.45, 16);
+    for (const [dx, dz2] of [[-0.1, -0.1], [0.1, -0.1], [0, 0.12]]) cyl(0.015, 0.015, 0.42, M.oak, -1.25 + dx, F2 + 0.21, -4.45 + dz2, 6);
+    { const lan = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 12), M.paperLantern); lan.scale.y = 1.15; lan.position.set(-1.25, F2 + 0.62, -4.45); root.add(lan); }
+    glowSprite(-1.25, F2 + 0.62, -4.45, 0.9, 0xffc27a, 0.45);
     // hanging hang-glider model
     const glider = new THREE.Group();
     const wing = new THREE.Shape(); wing.moveTo(0, 0.35); wing.lineTo(0.55, -0.12); wing.lineTo(0, -0.02); wing.lineTo(-0.55, -0.12); wing.closePath();
@@ -353,11 +464,16 @@ export function buildRooms(scene, M, quality) {
     root.add(glider);
     const l = light(0.1, F2 + 2.2, -3.2, 0xffbd85, 5, 6);
     const pad = makeIPad();
-    const P = makePerson({ top: 0xe0b33f, bottom: 0x3e5a7a, hair: 0x1a1512, hairStyle: 'kid', skin: 0xe3b79c, scale: 0.7 });
+    const P = makePerson({ top: 0x76826f, bottom: 0x62636b, hair: 0x1a1512, hairStyle: 'kid', skin: 0xe3b79c, scale: 0.7, build: 'child', handR: 'hold', handL: 'hold' });
+    dress(P, 'knit');
     const g = P.root;
     g.position.set(0.8, seatY + 0.15, -HD - 0.32); g.rotation.y = -Math.PI / 2;
     poseCrossLegged(P.P);
-    for (const s of ['L', 'R']) { P.P['sh' + s].rotation.set(-0.9, 0, s === 'L' ? -0.35 : 0.35); P.P['el' + s].rotation.set(-0.85, 0, s === 'L' ? 0.45 : -0.45); }
+    P.P.spine.rotation.x = 0.12;
+    // hands on the iPad's side edges, fingers behind it, thumbs on the bezel (spine frame;
+    // the iPad's centre, tilt and size are the ones set just below)
+    P.handAt('R', [-0.157, 0.246, 0.407], [1, 0, 0], [0, 0.84, -0.54], [-0.5, -1, -0.3]);
+    P.handAt('L', [0.277, 0.246, 0.407], [-1, 0, 0], [0, 0.84, -0.54], [0.5, -1, -0.3]);
     const ipad = new THREE.Group();
     ipad.add(new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.18, 0.008), M.black));
     const ps = new THREE.Mesh(new THREE.PlaneGeometry(0.236, 0.168), pad.mat);
@@ -392,7 +508,14 @@ export function buildRooms(scene, M, quality) {
   {
     // tatami platform under the dormer
     box(2.4, 0.3, 2.2, M.tatami, 2.2, F3 + 0.15, 0.3);
-    box(0.9, 0.3, 0.42, M.oakDark, 2.2, F3 + 0.45, -0.52);
+    // low oak altar table on two slab legs
+    box(1.05, 0.05, 0.46, M.oak, 2.2, F3 + 0.575, -0.52);
+    for (const dx of [-0.42, 0.42]) box(0.07, 0.25, 0.4, M.oak, 2.2 + dx, F3 + 0.425, -0.52);
+    // exposed rafters under the east slope
+    for (const z of [-2.4, -1.58, -0.86, 1.46, 2.2, 3.0]) {
+      const x0 = 0.35, x1 = z > -0.8 && z < 1.4 ? 1.95 : 3.7, len = (x1 - x0) / Math.cos(PITCH), xm = (x0 + x1) / 2;
+      box(len, 0.13, 0.07, M.oak, xm, roofY(xm) - 0.09, z, 0, 0, -PITCH);
+    }
     const altar = makeFlip('altar-1.jpg', 'altar-2.jpg');
     const tab = new THREE.Group();
     tab.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.012), M.black));
@@ -406,18 +529,34 @@ export function buildRooms(scene, M, quality) {
     flame.scale.set(1, 2.2, 1); flame.position.set(1.88, F3 + 0.675, -0.45); root.add(flame);
     const fg = glowSprite(1.88, F3 + 0.68, -0.45, 0.35, 0xffa040, 0.8);
     cyl(0.025, 0.035, 0.14, M.ceramic, 2.52, F3 + 0.67, -0.5, 10);
-    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), M.ceramic);
-    flower.position.set(2.5, F3 + 0.86, -0.5); root.add(flower);
-    cyl(0.004, 0.004, 0.2, M.leafStem, 2.51, F3 + 0.76, -0.5, 4);
+    // a white lily: six long petals opening from the stem top, two leaves
+    {
+      const fx = 2.5, fy = F3 + 0.87, fz = -0.5;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, tilt = 0.95 + (i % 2) * 0.2;
+        const g = new THREE.SphereGeometry(1, 8, 6).scale(0.014, 0.05, 0.006).translate(0, 0.045, 0);
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(fx, fy, fz), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, a, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+        B.add(g, M.blossomWhite, m);
+      }
+      ball(0.008, M.brass, fx, fy + 0.02, fz, 1.5, 6);
+      for (const [ry, y] of [[0.5, 0.74], [3.4, 0.79]]) {
+        const g = new THREE.SphereGeometry(1, 8, 6).scale(0.012, 0.055, 0.004).translate(0, 0.05, 0);
+        B.add(g, M.leafStem, new THREE.Matrix4().compose(new THREE.Vector3(fx + 0.005, F3 + y, fz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.8, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+      }
+    }
+    cyl(0.004, 0.004, 0.22, M.leafStem, 2.5, F3 + 0.76, -0.5, 4);
     cyl(0.24, 0.26, 0.08, M.fabricRed, 2.2, F3 + 0.34, 0.42, 20);
     const l = light(2.0, F3 + 0.95, -0.25, 0xffa65a, 3.2, 4.5);
     const sky = light(-1.4, F3 + 2.4, -2.6, 0x7088b8, 1.0, 5);
     void sky;
-    const P = makePerson({ top: 0x5b3f44, bottom: 0x3a3438, hair: 0xc9c4bc, hairStyle: 'bun', skin: 0xd6a98d, cardigan: true });
+    const P = makePerson({ top: 0x7a565c, bottom: 0x3a3438, hair: 0xc9c4bc, hairStyle: 'bun', skin: 0xd6a98d, cardigan: true, build: 'elder-f', handR: 'pray', handL: 'pray' });
+    dress(P, 'knit');
     const g = P.root;
     g.position.set(2.2, F3 + 0.3 + 0.24, 0.5); g.rotation.y = Math.PI;
     poseKneeling(P.P);
-    for (const s of ['L', 'R']) { P.P['sh' + s].rotation.set(-0.42, 0, s === 'L' ? -0.38 : 0.38); P.P['el' + s].rotation.set(-1.95, 0, s === 'L' ? 0.5 : -0.5); }
+    // palms together in front of the chest, fingertips just under the chin (spine frame)
+    P.handAt('R', [-0.0143, 0.365, 0.25], [0, 0.95, 0.31], [1, 0, 0], [-0.45, -1, 0.15]);
+    P.handAt('L', [0.0143, 0.365, 0.25], [0, 0.95, 0.31], [-1, 0, 0], [0.45, -1, 0.15]);
     root.add(g);
     let bt = 0, next = 3;
     rooms.homealtar = {

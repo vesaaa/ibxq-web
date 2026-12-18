@@ -61,6 +61,15 @@ export function buildHouse(scene, M) {
   const B = new Batch();
   const glass = new Batch();
   const out = { root, hit: {}, windows: {}, anim: [] };
+  const UP = new THREE.Vector3(0, 1, 0);
+  // round bar between two points (downpipes, lamp arms)
+  const tube = (a, b, r, mat, seg = 8) => {
+    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, d.normalize());
+    B.add(new THREE.CylinderGeometry(r, r, len, seg), mat,
+      new THREE.Matrix4().compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
+  };
+  const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
   // ---------- walls ----------
   const wallShape = (side) => {
@@ -84,13 +93,14 @@ export function buildHouse(scene, M) {
     B.add(g, M.plaster, sideMatrix(side));
     // plinth band
     const L = side === 'S' || side === 'N' ? HW + 0.02 : HD + 0.02;
-    const pg = new THREE.BoxGeometry(L * 2, 0.35, 0.06); worldUV(pg, L * 2, 0.35, 0.06);
-    const pm = sideMatrix(side, 0).multiply(new THREE.Matrix4().makeTranslation(0, 0.13, T + 0.03));
-    B.add(pg, M.stoneDark, pm);
+    // low limestone plinth, a touch proud of the render
+    const pg = new THREE.BoxGeometry(L * 2, 0.3, 0.05); worldUV(pg, L * 2, 0.3, 0.05);
+    const pm = sideMatrix(side, 0).multiply(new THREE.Matrix4().makeTranslation(0, 0.1, T + 0.025));
+    B.add(pg, M.stone, pm);
   }
 
   // Windows: frames, sills, glass, reveal liners.
-  const frameW = 0.06;
+  const frameW = 0.07;
   for (const side of ['S', 'N', 'E', 'W']) {
     for (const o of OPEN[side]) {
       if (o.bay) continue;
@@ -101,25 +111,47 @@ export function buildHouse(scene, M) {
       const at = (x, y, z) => base.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
       if (o.door) {
         // oak door slab, slightly recessed
-        const dg = new THREE.BoxGeometry(w, h, 0.06); worldUV(dg, w, h, 0.06);
-        B.add(dg, M.oakDoor, at(cx, cy, 0.08));
-        const hg = new THREE.BoxGeometry(0.03, 0.32, 0.05);
-        B.add(hg, M.black, at(a + 0.12, 1.05 + F1 * 0.2, 0.16));
+        // dark frame, oak slab of six vertical boards with shadow gaps, lever handle, threshold
+        const dz = 0.1, fw = 0.055;
+        B.add(new THREE.BoxGeometry(w, fw, 0.12), M.alu, at(cx, o.v1 - fw / 2, dz));
+        for (const x of [a + fw / 2, b - fw / 2]) B.add(new THREE.BoxGeometry(fw, h, 0.12), M.alu, at(x, cy, dz));
+        const sw = w - fw * 2 - 0.012, sh = h - fw - 0.02, sy = o.v0 + 0.012 + sh / 2, nb = 6;
+        for (let i = 0; i < nb; i++) {
+          const bw = sw / nb - 0.006;
+          const dg = new THREE.BoxGeometry(bw, sh, 0.05); worldUV(dg, bw, sh, 0.05, true);
+          B.add(dg, M.oakDoor, at(cx - sw / 2 + (i + 0.5) * sw / nb, sy, dz));
+        }
+        B.add(new THREE.BoxGeometry(sw, sh, 0.03), M.black, at(cx, sy, dz - 0.012));
+        B.add(new THREE.BoxGeometry(w + 0.06, 0.03, 0.2), M.stone, at(cx, o.v0 + 0.005, 0.16));
+        const hx = a + fw + 0.1, hy = o.v0 + 1.02;
+        B.add(new THREE.BoxGeometry(0.036, 0.22, 0.008), M.blackMetal, at(hx, hy, dz + 0.03));
+        B.add(new THREE.CylinderGeometry(0.009, 0.009, 0.05, 8).rotateX(Math.PI / 2), M.blackMetal, at(hx, hy + 0.05, dz + 0.055));
+        B.add(new THREE.CylinderGeometry(0.009, 0.009, 0.12, 8).rotateZ(Math.PI / 2), M.blackMetal, at(hx + 0.05, hy + 0.05, dz + 0.078));
+        B.add(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 10).rotateX(Math.PI / 2), M.brass, at(hx, hy - 0.06, dz + 0.036));
         continue;
       }
-      const fz = T * 0.55;
-      const bar = (bw, bh, x, y) => B.add(new THREE.BoxGeometry(bw, bh, 0.09), M.alu, at(x, y, fz));
+      // The frame sits 11 cm back in the reveal: a deep outer frame, slimmer sashes just
+      // inside it, mullions, and a folded metal sill that projects past the render.
+      const fz = T * 0.5;
+      const bar = (bw, bh, x, y, dep = 0.11, dz = 0) => B.add(new THREE.BoxGeometry(bw, bh, dep), M.alu, at(x, y, fz + dz));
       bar(w, frameW, cx, o.v0 + frameW / 2);
       bar(w, frameW, cx, o.v1 - frameW / 2);
       bar(frameW, h, a + frameW / 2, cy);
       bar(frameW, h, b - frameW / 2, cy);
-      for (const mh of o.mull || []) {
-        const mu = sideU(side, mh);
-        bar(0.045, h, mu, cy);
+      const cuts = [a + frameW, ...(o.mull || []).map((mh) => sideU(side, mh)).sort((p, q) => p - q), b - frameW];
+      for (let i = 1; i < cuts.length - 1; i++) bar(0.06, h - frameW * 2, cuts[i], cy);
+      for (let i = 0; i < cuts.length - 1; i++) {     // sash rails inside each light
+        const x0 = cuts[i] + (i ? 0.03 : 0), x1 = cuts[i + 1] - (i < cuts.length - 2 ? 0.03 : 0), sw = 0.032;
+        bar(x1 - x0, sw, (x0 + x1) / 2, o.v0 + frameW + sw / 2, 0.06, -0.015);
+        bar(x1 - x0, sw, (x0 + x1) / 2, o.v1 - frameW - sw / 2, 0.06, -0.015);
+        bar(sw, h - frameW * 2, x0 + sw / 2, cy, 0.06, -0.015);
+        bar(sw, h - frameW * 2, x1 - sw / 2, cy, 0.06, -0.015);
       }
-      // sill
-      const sg = new THREE.BoxGeometry(w + 0.1, 0.05, 0.16); worldUV(sg, w + 0.1, 0.05, 0.16);
-      B.add(sg, M.alu, at(cx, o.v0 - 0.02, T + 0.05));
+      // sill: sloped sheet from the frame to 6 cm past the wall face, with a drip edge
+      const floorLevel = Math.abs(o.v0 - F1) < 0.1 || Math.abs(o.v0 - F2) < 0.1;
+      const sd = T - fz + (floorLevel ? 0.02 : 0.06);
+      B.add(new THREE.BoxGeometry(w + (floorLevel ? 0 : 0.08), 0.022, sd), M.alu, at(cx, o.v0 - 0.004, fz + sd / 2).multiply(new THREE.Matrix4().makeRotationX(0.07)));
+      if (!floorLevel) B.add(new THREE.BoxGeometry(w + 0.08, 0.05, 0.012), M.alu, at(cx, o.v0 - 0.035, fz + sd - 0.004));
       // glass pane
       const gg = new THREE.PlaneGeometry(w - 0.04, h - 0.04);
       glass.add(gg, o.frost ? M.frost : M.glass, at(cx, cy, fz));
@@ -172,20 +204,42 @@ export function buildHouse(scene, M) {
     const ez = new THREE.Vector3(sx * Math.sin(PITCH), Math.cos(PITCH), 0);
     const m = new THREE.Matrix4().makeBasis(ex, ey, ez).setPosition(0, RIDGE, 0);
     B.add(g, M.roof, m);
+    const loc = (x, y, z) => m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
+    // standing seams every 45 cm, interrupted at the dormer / skylight
+    const cut = east ? { a: Math.min(X(DORMER.z0), X(DORMER.z1)) - 0.3, b: Math.max(X(DORMER.z0), X(DORMER.z1)) + 0.3, s0: (DORMER.xBack - 0.75) / Math.cos(PITCH), s1: sMax + 1 }
+      : { a: Math.min(X(SKY.z0), X(SKY.z1)) - 0.08, b: Math.max(X(SKY.z0), X(SKY.z1)) + 0.08, s0: SKY.x0 / Math.cos(PITCH) - 0.1, s1: SKY.x1 / Math.cos(PITCH) + 0.1 };
+    const n = Math.round((xb - xa) / 0.45), step = (xb - xa) / n;
+    for (let i = 0; i <= n; i++) {
+      const x = xa + i * step;
+      const segs = x > cut.a && x < cut.b ? [[0.1, cut.s0], [cut.s1, sMax]] : [[0.1, sMax]];
+      for (const [y0, y1] of segs) if (y1 - y0 > 0.05) B.add(new THREE.BoxGeometry(0.028, y1 - y0, 0.04), M.roofSeam, loc(x, (y0 + y1) / 2, RT + 0.018));
+    }
+    // fascia along the eave and bargeboards up the gables: the crisp dark edge of the roof
+    B.add(new THREE.BoxGeometry(xb - xa + 0.06, 0.03, RT + 0.11), M.roofTrim, loc((xa + xb) / 2, sMax + 0.013, (RT + 0.11) / 2 - 0.08));
+    for (const x of [xa - 0.014, xb + 0.014]) B.add(new THREE.BoxGeometry(0.03, sMax + 0.02, RT + 0.11), M.roofTrim, loc(x, sMax / 2, (RT + 0.11) / 2 - 0.08));
+    // painted lining under the whole slab: the attic ceiling inside, the soffit outside
+    B.add(new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false, curveSegments: 1 }), M.soffit, loc(0, 0, -0.02));
   };
   roofSlab(true); roofSlab(false);
   // ridge cap
-  B.box(0.32, 0.12, zr1 - zr0, M.roofTrim, 0, RIDGE + RT / Math.cos(PITCH) + 0.02, 0);
-  // gutters + downpipes
+  B.box(0.3, 0.05, zr1 - zr0 + 0.04, M.roofTrim, 0, RIDGE + RT / Math.cos(PITCH) - 0.03, 0);
+  B.box(0.07, 0.07, zr1 - zr0 + 0.04, M.roofTrim, 0, RIDGE + RT / Math.cos(PITCH) + 0.02, 0);
+  // gutters + downpipes: half-round gutter on brackets, swan-neck at the top, clips on the
+  // wall, a kicked-out shoe at the bottom
   for (const sx of [-1, 1]) {
-    const gx = sx * (HW + OVER - 0.02), gy = EAVE - OVER * TANP - 0.05;
-    const gg = new THREE.CylinderGeometry(0.075, 0.075, zr1 - zr0, 10, 1, true, 0, Math.PI);
-    B.add(gg, M.roofTrim, new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeRotationZ(0)).setPosition(gx, gy, 0));
+    const gx = sx * (HW + OVER + 0.05), gy = EAVE - OVER * TANP - 0.02;
+    const gg = new THREE.CylinderGeometry(0.07, 0.07, zr1 - zr0, 10, 1, true, sx > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+    B.add(gg, M.gutter, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(gx, gy, 0));
+    for (const z of [zr0, zr1]) B.add(new THREE.CircleGeometry(0.07, 10, 0, Math.PI).rotateZ(Math.PI), M.gutter, new THREE.Matrix4().makeTranslation(gx, gy, z));
+    for (let z = zr0 + 0.4; z < zr1; z += 1.2) B.box(0.16, 0.012, 0.03, M.roofTrim, gx - sx * 0.02, gy + 0.004, z);
     for (const sz of [-1, 1]) {
-      const px = sx * (HW + 0.08), pz = sz * (HD - 0.25);
-      B.add(new THREE.CylinderGeometry(0.045, 0.045, gy, 8), M.roofTrim, new THREE.Matrix4().makeTranslation(px, gy / 2, pz));
-      const arm = new THREE.CylinderGeometry(0.045, 0.045, OVER, 8);
-      B.add(arm, M.roofTrim, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(sx * (HW + OVER / 2), gy - 0.05, pz));
+      const pz = sz * (HD - 0.32), wx = sx * (HW + 0.075), r = 0.04;
+      tube(P3(gx, gy - 0.05, pz), P3(gx, gy - 0.2, pz), r, M.roofTrim);
+      tube(P3(gx, gy - 0.18, pz), P3(wx, gy - 0.52, pz), r, M.roofTrim);
+      tube(P3(wx, gy - 0.5, pz), P3(wx, 0.3, pz), r, M.roofTrim);
+      tube(P3(wx, 0.33, pz), P3(wx + sx * 0.14, 0.12, pz), r, M.roofTrim);
+      for (const y of [gy - 0.2, gy - 0.52, 0.33]) B.add(new THREE.SphereGeometry(r * 1.02, 8, 6), M.roofTrim, new THREE.Matrix4().makeTranslation(y > 1 && y > gy - 0.3 ? gx : wx, y, pz));
+      for (const y of [1.3, 3.4, 5.4]) B.box(0.11, 0.035, 0.1, M.roofTrim, wx - sx * 0.01, y, pz);
     }
   }
 
@@ -279,7 +333,9 @@ export function buildHouse(scene, M) {
   {
     const x0 = -1.5, x1 = 3.3, z0 = HD, z1 = HD + 1.15, y = F2 - 0.05;
     B.box(x1 - x0, 0.22, z1 - z0, M.plaster, (x0 + x1) / 2, y - 0.11, (z0 + z1) / 2);
-    const top = y + 1.0, bot = y + 0.12;
+    B.box(x1 - x0 + 0.06, 0.035, z1 - z0 + 0.03, M.stone, (x0 + x1) / 2, y + 0.017, (z0 + z1) / 2 + 0.015);     // coping / drip edge
+    for (let i = 0; i < 8; i++) B.box(x1 - x0 - 0.2, 0.025, 0.125, M.deck, (x0 + x1) / 2, y + 0.05, z0 + 0.1 + i * 0.135);     // deck boards
+    const top = y + 1.02, bot = y + 0.17;
     // rails on three sides
     const runs = [
       { a: [x0, z1], b: [x1, z1] },
@@ -288,11 +344,12 @@ export function buildHouse(scene, M) {
     ];
     for (const r of runs) {
       const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], len = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx);
-      for (const yy of [top, bot]) B.box(len + 0.08, 0.08, 0.09, M.oak, (r.a[0] + r.b[0]) / 2, yy, (r.a[1] + r.b[1]) / 2, ry);
+      for (const yy of [top, bot]) B.box(len + 0.08, 0.07, 0.08, M.oak, (r.a[0] + r.b[0]) / 2, yy, (r.a[1] + r.b[1]) / 2, ry);
+      B.box(len + 0.16, 0.035, 0.14, M.oak, (r.a[0] + r.b[0]) / 2, top + 0.052, (r.a[1] + r.b[1]) / 2, ry);     // handrail cap
       const n = Math.max(1, Math.round(len / 0.95));
       for (let i = 0; i <= n; i++) {
         const t = i / n, px = r.a[0] + dx * t, pz = r.a[1] + dz * t;
-        B.box(0.09, top - bot + 0.08, 0.09, M.oak, px, (top + bot) / 2, pz);
+        B.box(0.09, top - y + 0.01, 0.09, M.oak, px, (top + y) / 2 + 0.03, pz);
         if (i < n) {
           const t2 = (i + 0.5) / n, cx = r.a[0] + dx * t2, cz = r.a[1] + dz * t2;
           const bw = len / n, bh = top - bot;
@@ -325,31 +382,37 @@ export function buildHouse(scene, M) {
     B.box(dx1 - dx0 + 0.3, 0.2, 1.4, M.stone, (dx0 + dx1) / 2, 0.1, HD + 0.7);
     // engraved slogan on the riser of the upper step
     const slogan = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.17),
-      new THREE.MeshStandardMaterial({ map: textTexture('Indie Build × Quality'), roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ map: textTexture('Indie Build × Quality'), roughness: 0.9, transparent: true, depthWrite: false }));
     slogan.position.set((dx0 + dx1) / 2, 0.3, HD + 1.0 + 0.003);
     slogan.receiveShadow = true;
     root.add(slogan);
     // stepping stones south
     for (let i = 0; i < 5; i++) B.box(0.9, 0.06, 0.55, M.stone, 2.25 + (i % 2) * 0.25 - 0.1, 0.03, HD + 2.0 + i * 0.95, i * 0.07);
-    // flat canopy over the door
-    B.box(1.9, 0.12, 0.9, M.plaster, 2.1, 2.95, HD + 0.45);
+    // the balcony slab is the porch roof: a recessed downlight in its soffit over the door
+    {
+      const dl = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), M.bulb);
+      dl.rotation.x = Math.PI / 2; dl.position.set(2.07, F2 - 0.275, HD + 0.55); root.add(dl);
+      B.add(new THREE.RingGeometry(0.06, 0.085, 16).rotateX(Math.PI / 2), M.blackMetal, new THREE.Matrix4().makeTranslation(2.07, F2 - 0.274, HD + 0.55));
+    }
     // brass IBXQ
     const letters = makeIBXQ(M.brass);
     letters.position.set(3.33, 1.72, HD + 0.005);
     letters.scale.setScalar(0.25);
     root.add(letters);
     out.ibxq = letters;
-    // wall lamp above letters
-    const lamp = new THREE.Group();
-    lamp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.14, 16), M.blackMetal));
-    const bulb = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), M.bulb);
-    bulb.rotation.x = Math.PI / 2; bulb.position.y = -0.071;
-    lamp.add(bulb);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.18), M.blackMetal);
-    arm.position.set(0, 0.05, -0.09); lamp.add(arm);
-    lamp.position.set(3.45, 2.35, HD + 0.2);
-    root.add(lamp);
-    out.lampSpot = lamp.position.clone();
+    // gooseneck wall lamp above the letters
+    {
+      const lx = 3.33, ly = 2.52, lz = HD;
+      B.add(new THREE.CylinderGeometry(0.05, 0.05, 0.015, 16).rotateX(Math.PI / 2), M.blackMetal, new THREE.Matrix4().makeTranslation(lx, ly, lz + 0.008));
+      const curve = new THREE.CatmullRomCurve3([P3(lx, ly, lz), P3(lx, ly + 0.07, lz + 0.12), P3(lx, ly + 0.1, lz + 0.24), P3(lx, ly + 0.03, lz + 0.31), P3(lx, ly - 0.03, lz + 0.31)]);
+      B.add(new THREE.TubeGeometry(curve, 14, 0.011, 6, false), M.blackMetal);
+      const sy = ly - 0.085;
+      B.add(new THREE.CylinderGeometry(0.03, 0.125, 0.11, 20, 1, true), M.lampShade, new THREE.Matrix4().makeTranslation(lx, sy, lz + 0.31));
+      B.add(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12), M.blackMetal, new THREE.Matrix4().makeTranslation(lx, sy + 0.06, lz + 0.31));
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), M.bulb);
+      bulb.position.set(lx, sy - 0.02, lz + 0.31); root.add(bulb);
+      out.lampSpot = new THREE.Vector3(lx, sy - 0.08, lz + 0.34);
+    }
   }
 
   // ---------- east deck ----------
