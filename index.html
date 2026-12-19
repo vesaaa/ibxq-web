@@ -31,11 +31,20 @@
 <link rel="modulepreload" href="/house/js/people.js">
 <link rel="modulepreload" href="/house/js/screens.js">
 <link rel="modulepreload" href="/house/js/yard.js">
+<link rel="modulepreload" href="/house/js/garden.js">
 <link rel="modulepreload" href="/house/js/products.js">
 <!-- The page is written as an ordinary document (html.static): a picture of the house and
      the text. With scripts on, the class comes off at once and the 3D house takes over;
      it goes back on if WebGL is missing or the scene fails to start. -->
-<script>document.documentElement.classList.remove('static');</script>
+<script>
+  (function () {
+    var d = document.documentElement, t = (location.search.match(/[?&]time=(day|night)/) || [])[1];
+    try { t = t || sessionStorage.getItem('ibxq-time'); } catch (e) {}
+    if (t !== 'day' && t !== 'night') { var h = new Date().getHours(); t = h >= 6 && h < 18 ? 'day' : 'night'; }
+    d.setAttribute('data-time', t);      // day or night, by the visitor's clock (see house/js/main.js)
+    d.classList.remove('static');
+  })();
+</script>
 <style>
   :root { color-scheme: dark; --ink: #f4efe6; --mute: rgba(244,239,230,.68); --glass: rgba(16,22,36,.62); --line: rgba(255,255,255,.14); --warm: #f2b56b; }
   * { box-sizing: border-box; }
@@ -52,7 +61,15 @@
   header h1 { margin: 0; font: 900 26px/1 "Noto Serif SC", Georgia, serif; letter-spacing: .14em; }
   header p { margin: 6px 0 0; font: italic 400 15px/1 Newsreader, Georgia, serif; color: var(--mute); letter-spacing: .02em; }
   #aboutBtn { position: fixed; right: max(24px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  #aboutBtn:hover, .chip:hover { border-color: rgba(242,181,107,.6); }
+  #timeBtn { position: fixed; right: calc(max(24px, env(safe-area-inset-right)) + 70px); top: max(18px, env(safe-area-inset-top)); width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--glass); color: var(--ink); cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #timeBtn svg { display: block; margin: auto; }
+  html[data-time="day"] #timeBtn .sun, html:not([data-time="day"]) #timeBtn .moon { display: none; }
+  #aboutBtn:hover, #timeBtn:hover, .chip:hover { border-color: rgba(242,181,107,.6); }
+  /* by day the sky behind the wordmark and the hint is bright */
+  html[data-time="day"] body { background: #a9c5e6; }
+  html[data-time="day"] #hint { color: rgba(250,247,240,.95); text-shadow: 0 1px 10px rgba(10,30,60,.6), 0 0 2px rgba(10,30,60,.55); }
+  html[data-time="day"]:not(.static) body:not(.in-room) header { color: #14243c; text-shadow: 0 0 14px rgba(255,255,255,.6); }
+  html[data-time="day"]:not(.static) body:not(.in-room) header p { color: rgba(20,36,60,.82); }
   #hint { position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
   #chips { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; transition: opacity .4s, transform .4s; }
   .chip { display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -109,6 +126,7 @@
     header { left: max(16px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
     header h1 { font-size: 21px; }
     #aboutBtn { right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+    #timeBtn { right: calc(max(14px, env(safe-area-inset-right)) + 68px); top: max(12px, env(safe-area-inset-top)); width: 34px; height: 34px; }
     #chips { left: 0; right: 0; transform: none; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 0 12px; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
     .chip { flex: none; }
     #hint { bottom: calc(62px + env(safe-area-inset-bottom)); font-size: 12px; }
@@ -121,9 +139,10 @@
   }
 
   /* the static page: no scripts, no WebGL, or the scene failed */
-  html.static, html.static body { height: auto; overflow: auto; }
+  html.static, html.static body { height: auto; overflow: auto; background: #0d1628; }
+  html.static header, html.static header p { text-shadow: none; }
   html.static body { display: flex; flex-direction: column; align-items: center; }
-  html.static #scene, html.static #loader, html.static #aboutBtn, html.static #labels, html.static #hint, html.static #chips, html.static #panel, html.static #fade, html.static #debug, html.static #about .close, html.static #about .go { display: none; }
+  html.static #scene, html.static #loader, html.static #aboutBtn, html.static #timeBtn, html.static #labels, html.static #hint, html.static #chips, html.static #panel, html.static #fade, html.static #debug, html.static #about .close, html.static #about .go { display: none; }
   html.static header { order: -1; position: static; width: 100%; max-width: 1008px; padding: 28px 24px 20px; }
   html.static #poster { position: static; display: block; width: calc(100% - 48px); max-width: 960px; height: auto; border-radius: 14px; filter: none; transform: none; opacity: 1; visibility: visible; }
   html.static #about { position: static; width: 100%; max-width: 1008px; padding: 32px 24px 40px; overflow: visible; border: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; transform: none; visibility: visible; transition: none; }
@@ -131,9 +150,18 @@
 </head>
 <body>
 <canvas id="scene" tabindex="0" aria-label="三维场景：傍晚的一栋房子，一家五口各自在用 IBXQ 的一款软件。拖动环绕，点亮着的窗户进入房间。"></canvas>
-<img id="poster" src="/house/poster.jpg" width="1600" height="1000" alt="傍晚七点的一栋三层白墙小楼，亮着的窗户里，一家五口各自在用 IBXQ 的一款软件">
+<img id="poster" src="/house/poster.jpg" width="1600" height="1000" loading="lazy" alt="傍晚七点的一栋三层白墙小楼，亮着的窗户里，一家五口各自在用 IBXQ 的一款软件">
+<script>
+  // by day the picture under the loading scene (and on the text page) is the daytime one;
+  // the image is lazy so that only one of the two is ever fetched
+  if (document.documentElement.getAttribute('data-time') === 'day') { var p = document.getElementById('poster'); p.src = '/house/poster-day.jpg'; p.alt = '白天的一栋三层白墙小楼和它的庭院，窗户里，一家五口各自在用 IBXQ 的一款软件'; }
+</script>
 <div id="loader" aria-hidden="true"><i></i></div>
 <header><h1>IBXQ</h1><p>Indie Build × Quality</p></header>
+<button id="timeBtn" type="button" aria-label="切换到白天">
+  <svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>
+  <svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z"/></svg>
+</button>
 <button id="aboutBtn" type="button" aria-controls="about" aria-expanded="false">关于</button>
 <div id="labels"></div>
 <p id="hint">拖动环绕房子 · 滚轮或双指缩放 · 点亮着的窗户进入房间</p>
