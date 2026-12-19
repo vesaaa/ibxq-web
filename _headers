@@ -9,7 +9,7 @@
 /house/assets/*
   Cache-Control: public, max-age=86400
 
-/house/poster.jpg
+/house/poster*.jpg
   Cache-Control: public, max-age=86400
 
 /og.jpg

@@ -1,4 +1,4 @@
-// Blue-hour lighting for house C.
+// Lighting for the house, in two looks: night (blue hour, the original) and day.
 //
 // Outside: a near-neutral sky dome light with a warm ground bounce, plus one soft
 // "afterglow" directional light from the west that gives the walls form and a static
@@ -9,6 +9,10 @@
 // materials is patched: a fragment inside the building volume gets its ambient term turned
 // into a dim warm fill, and the rooms' own point lights do the rest. The same patch adds a
 // cheap contact darkening at the wall base and under the eaves outdoors.
+//
+// By day the same directional light is the sun (same direction, so the one static shadow map
+// serves both looks) and the indoor fill turns from warm lamp light to neutral daylight. The
+// shader tells the two apart by the strength of that light, so no material needs recompiling.
 import * as THREE from '../../vendor/three.module.min.js';
 import { HW, HD, T, F1, EAVE, TANP, DORMER } from './house.js';
 
@@ -31,12 +35,27 @@ export function installZoneLighting() {
   float hzBase = mix( 0.62, 1.0, smoothstep( 0.0, 1.3, hzP.y ) );
   float hzEave = mix( 1.0, 0.55, smoothstep( hzRoof - 1.1, hzRoof - 0.05, hzP.y ) * step( hzP.y, hzRoof + 0.03 ) );
   float hzOut = mix( 1.0, hzBase * hzEave, hzNear );
-  reflectedLight.indirectDiffuse *= mix( vec3( hzOut ), vec3( 0.62, 0.46, 0.31 ), hzIn );
+  float hzDay = 0.0;
+  #if NUM_DIR_LIGHTS > 0
+    hzDay = smoothstep( 1.0, 2.4, directionalLights[ 0 ].color.g );
+  #endif
+  vec3 hzFill = mix( vec3( 0.62, 0.46, 0.31 ), vec3( 0.80, 0.80, 0.84 ), hzDay );
+  reflectedLight.indirectDiffuse *= mix( vec3( hzOut ), hzFill, hzIn );
   reflectedLight.indirectSpecular *= mix( hzOut, 0.2, hzIn );
 }
 #endif
 `;
 }
+
+// Outdoor light for each look. `in*` are the factors applied in room mode: at night a camera
+// exposed for lamp light sees the dusk outside as dark blue; by day the garden stays bright.
+export const TIMES = {
+  // `from`: where the directional light stands. Night: afterglow from the west-south-west.
+  // Day: the sun in the south, a little east, so the front is in full light and the terrace
+  // side in softer light.
+  night: { sky: 0xb4c0da, ground: 0x8f7862, hemi: 1.3, sun: 0xffe6cf, sunI: 0.62, from: [-19, 17, 9], inHemi: 0.5, inSun: 0.4, exposure: 1.12 },
+  day: { sky: 0xcfe0ff, ground: 0x8f8c70, hemi: 0.8, sun: 0xfff1dc, sunI: 5.0, from: [7, 21, 15], inHemi: 1.0, inSun: 0.8, exposure: 0.74 },
+};
 
 export function buildLights(scene, renderer, quality) {
   installZoneLighting();
@@ -56,16 +75,28 @@ export function buildLights(scene, renderer, quality) {
   const s = glow.shadow;
   s.mapSize.setScalar(quality === 'low' ? 1024 : 2048);
   const c = s.camera;
-  c.left = -15; c.right = 15; c.top = 14; c.bottom = -10; c.near = 4; c.far = 64;
+  c.left = -22; c.right = 22; c.top = 19; c.bottom = -16; c.near = 2; c.far = 84;      // the whole garden
   c.updateProjectionMatrix();
   s.bias = -0.0006; s.normalBias = 0.035; s.radius = 2.5;
   const base = { hemi: hemi.intensity, glow: glow.intensity };
+  let T = TIMES.night, indoor = false;
+  const apply = () => {
+    hemi.intensity = base.hemi * (indoor ? T.inHemi : 1);
+    glow.intensity = base.glow * (indoor ? T.inSun : 1);
+  };
   return {
     hemi, glow, base,
     refreshShadows() { renderer.shadowMap.needsUpdate = true; },
-    // Room mode: a camera exposed for lamp light sees the dusk outside as dark blue. The
-    // switch happens behind the fade, so nothing pops.
-    // (The rooms' warm fill is derived from the sky light, so it halves too: lamp light takes over.)
-    setIndoor(on) { hemi.intensity = base.hemi * (on ? 0.5 : 1); glow.intensity = base.glow * (on ? 0.4 : 1); },
+    // Room mode. The switch happens behind the fade, so nothing pops.
+    // (The rooms' fill is derived from the sky light, so at night it halves too: lamp light takes over.)
+    setIndoor(on) { indoor = on; apply(); },
+    setTime(name) {
+      T = TIMES[name];
+      hemi.color.setHex(T.sky); hemi.groundColor.setHex(T.ground); glow.color.setHex(T.sun);
+      glow.position.fromArray(T.from);
+      base.hemi = T.hemi; base.glow = T.sunI;
+      renderer.toneMappingExposure = T.exposure;
+      apply();
+    },
   };
 }

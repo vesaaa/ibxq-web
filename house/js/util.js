@@ -224,6 +224,8 @@ const PHOTO = {
   oak: { m: 0.9, mirror: true }, planks: { m: 1.4, mirror: true },
   walnut: { m: 1.0, mirror: true, make: true },
   linen: { m: 0.5, make: true }, boucle: { m: 0.5, make: true },
+  // garden: turf (3 m tile) and clipped hedge leaves
+  lawn: { m: 1, make: true }, hedge: { m: 0.5, mirror: true, make: true },
   // Clothes and hair: grey detail maps tinted by each person's material colour. The people
   // UVs close their seams every 0.1 m, so these tile at 5 cm (mirrored: two tiles per 0.1 m).
   knit: { m: 0.05, mirror: true, make: true }, hair: { m: 0.1, mirror: true, make: true },

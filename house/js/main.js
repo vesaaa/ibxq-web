@@ -2,6 +2,7 @@
 // Outside: drag to orbit 360°, wheel / pinch to zoom, camera always stays outside.
 // Tap a lit window (or a room chip) → fly to that window, fade, and land on the room's
 // fixed camera, where only a small look-around is allowed. No auto-rotation anywhere.
+// Two looks: day while it is day on the visitor's clock, night (the blue hour) otherwise.
 import * as THREE from '../../vendor/three.module.min.js';
 import { makeTextures, loadPhotoTextures, TEX, ASSET, clamp, ease, smooth, lerp } from './util.js';
 import { buildLights } from './lighting.js';
@@ -112,6 +113,7 @@ function start() {
   {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffb870, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
     sp.position.copy(house.lantern); sp.scale.setScalar(1.5); scene.add(sp);
+    house.lanternGlow = sp;
   }
   // Everything indoors must receive the shadow of the shell, or the afterglow would shine
   // straight through the roof onto furniture and people.
@@ -119,7 +121,8 @@ function start() {
   lights.refreshShadows();
   for (const ms of [1500, 4000, 9000]) setTimeout(lights.refreshShadows, ms);     // again once the foliage photos are in
 
-  // environment reflections from the sky dome, rendered once
+  // environment reflections from the sky dome, rendered once per look
+  let timeNow = 'night';
   const makeEnv = () => {
     const pm = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
@@ -127,12 +130,49 @@ function start() {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 16), new THREE.MeshBasicMaterial({ color: 0x15171a }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -2;
     envScene.add(ground);
+    // by day the sky would flood every surface with ambient light and flatten the sun: it
+    // goes into the environment map at half strength
+    yard.sky.material.uniforms.uGain.value = timeNow === 'day' ? 0.5 : 1;
     scene.environment?.dispose();
     scene.environment = pm.fromScene(envScene, 0.04, 0.1, 1000).texture;
+    yard.sky.material.uniforms.uGain.value = 1;
     pm.dispose();
   };
   makeEnv();
   yard.skyReady.then(makeEnv);
+
+  // ---------- day and night ----------
+  // Which one to open with is decided in index.html (clock, `?time=`, or the visitor's own
+  // choice this visit) and left in <html data-time>. Everything that differs is set here in
+  // one go; a switch happens behind the fade.
+  const roomLights = [];
+  R.root.traverse((o) => { if (o.isPointLight) roomLights.push([o, o.intensity, o.color.clone()]); });
+  const dayWhite = new THREE.Color(0xfff3e4);
+  function applyTime(name) {
+    const day = name === 'day';
+    timeNow = name;
+    document.documentElement.dataset.time = name;
+    lights.setTime(name);
+    if (weather !== 'rain') { scene.fog.color.setHex(day ? 0xb9cfe8 : 0x2a3d63); scene.fog.density = day ? 0.0032 : 0.009; }
+    yard.setTime(day);
+    // lamps indoors: off by day, a little neutral fill stands in for daylight bouncing round the room
+    for (const [l, i, c] of roomLights) { l.intensity = i * (day ? 0.32 : 1); l.color.copy(c); if (day) l.color.lerp(dayWhite, 0.65); }
+    porch.intensity = day ? 0 : 2.6;
+    for (const o of [house.windowHalo, house.lanternGlow, ...(house.washes || [])]) if (o) o.visible = !day;
+    M.frost.color.setHex(day ? 0xc6d0d6 : 0xd9a46a);
+    M.curtainGlow.color.setHex(day ? 0xd8d2c6 : 0xc98a4c);
+    M.sheer.emissiveIntensity = day ? 0.1 : 0.75; M.curtain.emissiveIntensity = day ? 0.06 : 0.55;
+    M.shade.emissiveIntensity = day ? 0.18 : 1.15; M.skyGlass.emissiveIntensity = day ? 0 : 0.35; M.lampShade.emissiveIntensity = day ? 0 : 0.6;
+    M.bulb.color.setHex(day ? 0xe4dfd3 : 0xffdfae); M.paperLantern.color.setHex(day ? 0xe6dcc8 : 0xffd9a3);
+    M.glass.envMapIntensity = day ? 2.0 : 2.6;
+    makeEnv();
+    lights.refreshShadows();
+  }
+  {
+    const first = document.documentElement.dataset.time === 'day' ? 'day' : 'night';
+    if (first === 'day') yard.skyFor(true).then(() => { if (timeNow === 'day') { yard.setTime(true); makeEnv(); } });
+    applyTime(first);
+  }
 
   // ---------- room metadata: window, camera, label ----------
   const ROOMS = {};
@@ -250,8 +290,33 @@ function start() {
     camera.lookAt(c.target);
     camera.updateProjectionMatrix();
   }
+  // ---------- switching between day and night ----------
+  const timeBtn = $('#timeBtn');
+  let timeBusy = false;
+  const syncTimeBtn = () => { const t = timeNow === 'day' ? '切换到夜晚' : '切换到白天'; timeBtn.setAttribute('aria-label', t); timeBtn.title = t; };
+  async function setTime(name, byUser) {
+    if (name === timeNow || timeBusy || mode === 'flying') return;
+    timeBusy = true;
+    if (byUser) { try { sessionStorage.setItem('ibxq-time', name); } catch { /* private mode */ } }
+    await yard.skyFor(name === 'day');
+    await fadeTo(1, 0.3);
+    applyTime(name); syncTimeBtn();
+    await fadeTo(0, 0.5);
+    timeBusy = false;
+  }
+  timeBtn.addEventListener('click', () => setTime(timeNow === 'day' ? 'night' : 'day', true));
+  syncTimeBtn();
+  // Follow the clock while the page stays open, unless the visitor (or the address) chose.
+  setInterval(() => {
+    let chosen = Q.get('time');
+    try { chosen ||= sessionStorage.getItem('ibxq-time'); } catch { /* private mode */ }
+    if (chosen === 'day' || chosen === 'night') return;
+    const h = new Date().getHours();
+    setTime(h >= 6 && h < 18 ? 'day' : 'night', false);
+  }, 60000);
+
   async function enterRoom(id) {
-    if (mode === 'flying') return;
+    if (mode === 'flying' || timeBusy) return;
     if (mode === 'room') { if (id !== cur) await switchRoom(id); return; }
     mode = 'flying'; cur = id;
     saved = { ...orbit };
@@ -500,6 +565,7 @@ function start() {
       yard.update(t, dt, house);
     }
 
+    if (window.__house?.shot) { const [p, l, f] = window.__house.shot; camera.position.fromArray(p); camera.lookAt(...l); if (f) { camera.fov = f; camera.updateProjectionMatrix(); } }      // ?debug: a free camera for checking details
     renderer.render(scene, camera);
 
     // adaptive resolution: if the first seconds are slow, drop the pixel ratio once or twice
@@ -530,7 +596,7 @@ function start() {
   THREE.DefaultLoadingManager.onProgress = (_url, n, total) => { bar.style.transform = `scaleX(${(n / total).toFixed(3)})`; };
   THREE.DefaultLoadingManager.onLoad = reveal;
   setTimeout(reveal, 8000);
-  window.__house = { renderer, scene, camera, enterRoom, exitRoom, orbit, look, yard, lights, M, info: () => renderer.info.render };
+  window.__house = { renderer, scene, camera, enterRoom, exitRoom, setTime, orbit, look, yard, lights, M, info: () => renderer.info.render };
 }
 
 // A small framed print for the living room: soft dusk hills, drawn once into a canvas.
