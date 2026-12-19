@@ -3,10 +3,10 @@
 // call, everything pauses in room mode. The garden itself is in garden.js.
 import * as THREE from '../../vendor/three.module.min.js';
 import { rng, TEX, Batch, clamp, smooth, lerp, ASSET } from './util.js';
-import { HW, HD, F2, PLANTERS } from './house.js';
+import { HW, HD, F2, PLANTERS, EAVE, TANP } from './house.js';
 import { buildGarden, PLOT } from './garden.js';
 import { TIMES } from './lighting.js';
-import { buildSea } from './sea.js';
+import { buildLake, SHORE_GLSL, shoreUniforms } from './lake.js';
 
 export const WEATHERS = { clear: 0.7, wind: 0.2, rain: 0.1 };
 export function pickWeather(forced) {
@@ -78,7 +78,8 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   // the warm band at its bottom edge is stretched up from the horizon in the west and tucked
   // below it elsewhere. Rain, and the moment before the photo arrives, use the
   // four-colour gradient.
-  // skyAt(direction, sun disc on/off): also used by the sea to mirror the sky
+  // skyAt(direction, sun disc on/off) and shoreAt (the far bank, see lake.js): also used by
+  // the lake, to mirror them
   const SKY_GLSL = `uniform vec3 cTop,cMid,cHor,cWarm,uSun; uniform sampler2D tSky,tDay; uniform float uPhoto,uDay;
     vec3 skyAt(vec3 dir, float disc){ float h = clamp(dir.y,0.0,1.0);
       vec3 c = mix(cHor, cMid, smoothstep(0.0,0.28,h)); c = mix(c, cTop, smoothstep(0.25,0.85,h));
@@ -95,7 +96,8 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
         float s = max(dot(dir, uSun), 0.0);
         c += vec3(1.0, 0.96, 0.88) * (pow(s, 900.0) * 4.0 * disc + pow(s, 24.0) * 0.22);
       }
-      return c; }`;
+      return c; }
+    ${SHORE_GLSL}`;
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
@@ -103,10 +105,11 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
       cHor: { value: new THREE.Color(skyCols.hor) }, cWarm: { value: new THREE.Color(skyCols.warm) },
       tSky: { value: null }, uPhoto: { value: 0 },
       tDay: { value: null }, uDay: { value: 0 }, uGain: { value: 1 }, uSun: { value: new THREE.Vector3(...TIMES.day.from).normalize() },
+      ...shoreUniforms(),
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
     fragmentShader: `${SKY_GLSL} uniform float uGain; varying vec3 vP;
-      void main(){ gl_FragColor = vec4(skyAt(normalize(vP), 1.0) * uGain, 1.0);
+      void main(){ vec3 d = normalize(vP); gl_FragColor = vec4(shoreAt(skyAt(d, 1.0), cameraPosition, d) * uGain, 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -187,11 +190,11 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     onTime((day) => { moon.visible = !day; });
   }
 
-  // ---------- the sea ----------
-  // The plot is an island: water out to the horizon instead of a meadow and woods.
+  // ---------- the lake ----------
+  // The plot is an island in a lake: water out to a far wooded bank (drawn by the sky's shader).
   const RIM = 1.15;      // stone walk outside the garden wall
-  buildSea({
-    root, sky: skyMat.uniforms, skyGLSL: SKY_GLSL, uTime: SWAY.uTime, onTime, weather,
+  buildLake({
+    root, sky: skyMat.uniforms, skyGLSL: SKY_GLSL, uTime: SWAY.uTime, onTime, weather, house: [HW, EAVE, HD, TANP],
     rect: [(PLOT.x0 + PLOT.x1) / 2, (PLOT.z0 + PLOT.z1) / 2, (PLOT.x1 - PLOT.x0) / 2 + RIM, (PLOT.z1 - PLOT.z0) / 2 + RIM],
   });
 
