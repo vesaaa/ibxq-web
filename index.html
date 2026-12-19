@@ -68,8 +68,8 @@
   /* by day the sky behind the wordmark and the hint is bright */
   html[data-time="day"] body { background: #a9c5e6; }
   html[data-time="day"] #hint { color: rgba(250,247,240,.95); text-shadow: 0 1px 10px rgba(10,30,60,.6), 0 0 2px rgba(10,30,60,.55); }
-  html[data-time="day"]:not(.static) body:not(.in-room) header { color: #14243c; text-shadow: 0 0 14px rgba(255,255,255,.6); }
-  html[data-time="day"]:not(.static) body:not(.in-room) header p { color: rgba(20,36,60,.82); }
+  html[data-time="day"]:not(.static) header { text-shadow: 0 1px 3px rgba(10,25,50,.75), 0 0 16px rgba(10,25,50,.6); }
+  html[data-time="day"]:not(.static) header p { color: rgba(250,247,240,.95); }
   #hint { position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
   #chips { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; transition: opacity .4s, transform .4s; }
   .chip { display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
