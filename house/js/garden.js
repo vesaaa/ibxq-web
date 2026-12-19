@@ -9,7 +9,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { rng, TEX, Batch, ASSET } from './util.js';
 import { HW, HD } from './house.js';
-import { SEA_Y } from './sea.js';
+import { WATER_Y } from './lake.js';
 
 // plot boundary (the garden wall) and the gate in the south wall, in line with the front door
 export const PLOT = { x0: -13.5, x1: 14, z0: -11.8, z1: 16, gate: 2.87, gateW: 2.6 };
@@ -63,7 +63,7 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     water: S({ color: 0x0d1d26, roughness: 0.05, metalness: 0, envMapIntensity: 1.5 }),
     wet: S({ map: TEX.stone, color: 0x4d544b, roughness: 0.5 }),                // the quay at the waterline
     quay: tint(M.stoneDark, { color: 0x86827b }),
-    // sea-weathered timber: grey, the oak photo only as relief
+    // weathered timber: grey, the oak photo only as relief
     jetty: S({ color: 0x9c948a, bumpMap: TEX.oak, bumpScale: 2, roughness: 0.92 }),
     pile: S({ color: 0x5f5850, bumpMap: TEX.oak, bumpScale: 2, roughness: 0.95 }),
     birch: S({ map: birchBark(), roughness: 0.85 }),
@@ -94,14 +94,14 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     const t = 0.14, yc = top - t / 2, w = RIM + 0.2 + lip;
     B.box(OW + 2 * lip, t, w, M.stone, ocx, yc, oz1 + lip - w / 2); B.box(OW + 2 * lip, t, w, M.stone, ocx, yc, oz0 - lip + w / 2);
     B.box(w, t, z1 - z0 - 0.4, M.stone, ox0 - lip + w / 2, yc, (z0 + z1) / 2); B.box(w, t, z1 - z0 - 0.4, M.stone, ox1 + lip - w / 2, yc, (z0 + z1) / 2);
-    // quay faces, down past the sea bed; a darker wet band where the water moves against them
+    // quay faces, down past the lake bed; a darker wet band where the water moves against them
     const faces = (m, y0, y1, out) => {
       const h = y1 - y0, yc2 = (y0 + y1) / 2, k = 0.5;
       B.box(OW + 2 * out, h, k, m, ocx, yc2, oz1 + out - k / 2); B.box(OW + 2 * out, h, k, m, ocx, yc2, oz0 - out + k / 2);
       B.box(k, h, OD + 2 * out, m, ox0 - out + k / 2, yc2, ocz); B.box(k, h, OD + 2 * out, m, ox1 + out - k / 2, yc2, ocz);
     };
-    faces(mat.quay, SEA_Y - 0.1, top - 0.13, 0);
-    faces(mat.wet, SEA_Y - 1.6, SEA_Y + 0.26, 0.025);
+    faces(mat.quay, WATER_Y - 0.1, top - 0.13, 0);
+    faces(mat.wet, WATER_Y - 1.6, WATER_Y + 0.26, 0.025);
   }
 
   // ---------- boundary: low stone wall all round, piers and an open gate to the south ----------
@@ -142,7 +142,7 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
       const z = jz0 + dz, tall = i === 2 ? 0.95 : 0.62;
       B.box(jw + 0.56, 0.15, 0.15, mat.pile, gate, top - 0.33, z);
       for (const s of [-1, 1]) {
-        const x = gate + s * (jw / 2 + 0.13), y0 = SEA_Y - 1.5;
+        const x = gate + s * (jw / 2 + 0.13), y0 = WATER_Y - 1.5;
         B.add(new THREE.CylinderGeometry(0.095, 0.11, tall - y0, 10), mat.pile, T4(x, (tall + y0) / 2, z));
         B.add(new THREE.CylinderGeometry(0.075, 0.095, 0.03, 10), mat.jetty, T4(x, tall + 0.015, z));
         posts.push(V3(x, tall, z));
@@ -176,7 +176,7 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
       return g;
     };
     BB.add(skin(0, true), mat.paint); BB.add(skin(0.022, false), mat.boatWood);
-    // bottom boards: they also keep the sea, which is one flat sheet, out of the boat
+    // bottom boards: they also keep the water, which is one flat sheet, out of the boat
     {
       const y = 0.035, pos = [], idx = [];
       const wAt = (t) => { const s = Math.pow(Math.max(y - keel(t), 0.001) / (sheer(t) - keel(t)), 1 / 2.2); return Math.max(half(t) - 0.022, 0) * (1 - Math.pow(1 - s, 1.8)); };
@@ -201,7 +201,7 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
       BB.add(new THREE.BoxGeometry(0.11, 0.014, 0.5), mat.boatWood, T4(s * 0.19, 0.172, -1.36, -s * 0.05, -0.013));
     }
     BB.build(boat, { castShadow: true });
-    boat.position.set(gate + jw / 2 + 0.26 + Bm + 0.12, SEA_Y, jz0 + 4.5);
+    boat.position.set(gate + jw / 2 + 0.26 + Bm + 0.12, WATER_Y, jz0 + 4.5);
     boat.rotation.y = 0.05;
     root.add(boat);
     // painter from the stem to the end post, stern line to the middle one
@@ -214,10 +214,10 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
   const shade = new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
   for (const [x, z, w, d] of [[gate, jz0 + jl / 2 - 0.3, jw + 1.6, jl + 1.6], [boat.position.x, boat.position.z, 2.6, 5.0]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shade);
-    m.position.set(x, SEA_Y + 0.012, z); m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+    m.position.set(x, WATER_Y + 0.012, z); m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
   }
 
-  // ---------- hedge: clipped, along the two sheltered sides (west, north); the rest looks out to sea ----------
+  // ---------- hedge: clipped, along the two sheltered sides (west, north); the rest looks out over the water ----------
   const hedge = (ax, az, bx, bz, h, w = 0.7) => B.box(Math.abs(bx - ax) + (ax === bx ? w : 0), h, Math.abs(bz - az) + (az === bz ? w : 0), mat.hedge, (ax + bx) / 2, h / 2, (az + bz) / 2);
   hedge(x0 + 0.75, z0 + 0.4, x0 + 0.75, z1 - 0.4, 1.5);
   hedge(x0 + 1.1, z0 + 0.75, x1 - 0.4, z0 + 0.75, 1.5);
