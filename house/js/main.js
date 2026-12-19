@@ -396,6 +396,7 @@ function start() {
   let downAt = null, moved = 0, pinch0 = 0, r0 = 0;
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());      // a long press on a phone is a drag that has not moved yet
   canvas.addEventListener('pointerdown', (e) => {
     if (aboutOpen()) setAbout(false);
     canvas.setPointerCapture(e.pointerId);
