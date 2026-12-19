@@ -6,6 +6,7 @@ import { rng, TEX, Batch, clamp, smooth, lerp, ASSET } from './util.js';
 import { HW, HD, F2, PLANTERS } from './house.js';
 import { buildGarden, PLOT } from './garden.js';
 import { TIMES } from './lighting.js';
+import { buildSea } from './sea.js';
 
 export const WEATHERS = { clear: 0.7, wind: 0.2, rain: 0.1 };
 export function pickWeather(forced) {
@@ -74,9 +75,27 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     ? { top: 0x0d1424, mid: 0x26324a, hor: 0x4a5568, warm: 0x5a5560 }
     : { top: 0x081633, mid: 0x1f3f78, hor: 0x8ea6c8, warm: 0xd7a47c };
   // The clear sky is a blue-hour photo wrapped around the dome (mirrored, so it has no seam):
-  // the warm band at its bottom edge is stretched up above the trees in the west and tucked
-  // below the horizon elsewhere. Rain, and the moment before the photo arrives, use the
+  // the warm band at its bottom edge is stretched up from the horizon in the west and tucked
+  // below it elsewhere. Rain, and the moment before the photo arrives, use the
   // four-colour gradient.
+  // skyAt(direction, sun disc on/off): also used by the sea to mirror the sky
+  const SKY_GLSL = `uniform vec3 cTop,cMid,cHor,cWarm,uSun; uniform sampler2D tSky,tDay; uniform float uPhoto,uDay;
+    vec3 skyAt(vec3 dir, float disc){ float h = clamp(dir.y,0.0,1.0);
+      vec3 c = mix(cHor, cMid, smoothstep(0.0,0.28,h)); c = mix(c, cTop, smoothstep(0.25,0.85,h));
+      float west = max(0.0, dot(normalize(vec3(dir.x,0.0,dir.z)), normalize(vec3(-0.8,0.0,-0.3))));
+      float w = pow(west, 3.0) * (1.0-smoothstep(0.0,0.22,h));
+      c = mix(c, cWarm, w*0.55);
+      if (uPhoto > 0.5) {
+        float ww = west * west;
+        float v = mix(0.2 + 0.8 * pow(h, 0.7), 0.97 * pow(h, 1.5), ww);
+        c = texture2D(tSky, vec2(atan(dir.z, dir.x) * 0.3183, clamp(v, 0.01, 0.99))).rgb;
+      }
+      if (uDay > 0.5) {
+        c = texture2D(tDay, vec2(atan(dir.z, dir.x) * 0.3183, 0.02 + 0.96 * pow(h, 0.8))).rgb;
+        float s = max(dot(dir, uSun), 0.0);
+        c += vec3(1.0, 0.96, 0.88) * (pow(s, 900.0) * 4.0 * disc + pow(s, 24.0) * 0.22);
+      }
+      return c; }`;
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
@@ -86,23 +105,8 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
       tDay: { value: null }, uDay: { value: 0 }, uGain: { value: 1 }, uSun: { value: new THREE.Vector3(...TIMES.day.from).normalize() },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-    fragmentShader: `uniform vec3 cTop,cMid,cHor,cWarm,uSun; uniform sampler2D tSky,tDay; uniform float uPhoto,uDay,uGain; varying vec3 vP;
-      void main(){ float h = clamp(vP.y,0.0,1.0);
-        vec3 c = mix(cHor, cMid, smoothstep(0.0,0.28,h)); c = mix(c, cTop, smoothstep(0.25,0.85,h));
-        float west = max(0.0, dot(normalize(vec3(vP.x,0.0,vP.z)), normalize(vec3(-0.8,0.0,-0.3))));
-        float w = pow(west, 3.0) * (1.0-smoothstep(0.0,0.22,h));
-        c = mix(c, cWarm, w*0.55);
-        if (uPhoto > 0.5) {
-          float ww = west * west;
-          float v = mix(0.2 + 0.8 * pow(h, 0.7), 0.97 * pow(h, 1.5), ww);
-          c = texture2D(tSky, vec2(atan(vP.z, vP.x) * 0.3183, clamp(v, 0.01, 0.99))).rgb;
-        }
-        if (uDay > 0.5) {
-          c = texture2D(tDay, vec2(atan(vP.z, vP.x) * 0.3183, 0.02 + 0.96 * pow(h, 0.8))).rgb;
-          float s = max(dot(normalize(vP), uSun), 0.0);
-          c += vec3(1.0, 0.96, 0.88) * (pow(s, 900.0) * 4.0 + pow(s, 24.0) * 0.22);
-        }
-        gl_FragColor = vec4(c * uGain,1.0);
+    fragmentShader: `${SKY_GLSL} uniform float uGain; varying vec3 vP;
+      void main(){ gl_FragColor = vec4(skyAt(normalize(vP), 1.0) * uGain, 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -183,6 +187,14 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     onTime((day) => { moon.visible = !day; });
   }
 
+  // ---------- the sea ----------
+  // The plot is an island: water out to the horizon instead of a meadow and woods.
+  const RIM = 1.15;      // stone walk outside the garden wall
+  buildSea({
+    root, sky: skyMat.uniforms, skyGLSL: SKY_GLSL, uTime: SWAY.uTime, onTime, weather,
+    rect: [(PLOT.x0 + PLOT.x1) / 2, (PLOT.z0 + PLOT.z1) / 2, (PLOT.x1 - PLOT.x0) / 2 + RIM, (PLOT.z1 - PLOT.z0) / 2 + RIM],
+  });
+
   // ---------- ground ----------
   // Gravel only where people walk: an apron round the house and a forecourt to the south
   // (garden.js adds the path to the gate and the fire circle). The rest of the plot is lawn.
@@ -199,7 +211,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   pave(-HW - 2.6, HW + 3.4, HD, FORE);
   {
     // A slow light/dark pattern, drawn once on a canvas that spans the whole surface, is
-    // multiplied into the ground colour: mown stripes on the lawn, patchiness on the meadow.
+    // multiplied into the ground colour: mown stripes on the lawn.
     // It hides the repeat of the 3 m turf tile.
     const patterned = (color, draw) => {
       const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n;
@@ -228,11 +240,6 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     const turf = new THREE.Mesh(flat(pw, pd, 3), turfMat);
     turf.position.set((PLOT.x0 + PLOT.x1) / 2, -0.002, (PLOT.z0 + PLOT.z1) / 2); turf.receiveShadow = true;
     root.add(turf);
-    // rough meadow from the wall to the woods: the same turf photo, larger, drier, patchy
-    const meadow = patterned(0x566153, (u, v) => 0.62 + drift(u, v, 23) * 0.38 + (R() - 0.5) * 0.05);
-    const field = new THREE.Mesh(flat(300, 300, 7), meadow);
-    field.position.y = -0.012; field.receiveShadow = true;
-    root.add(field);
     // contact shadow around the house (cheap AO instead of a shadow map)
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const x = c.getContext('2d');
@@ -242,7 +249,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     const ao = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 * 1.45, HD * 2 * 1.4), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: at, transparent: true, opacity: 0.55, depthWrite: false }));
     ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012;
     root.add(ao);
-    onTime((day) => { turfMat.color.setHex(day ? 0xd9dcc6 : 0x86948a); meadow.color.setHex(day ? 0xf2e9b4 : 0x566153); ao.material.opacity = day ? 0.3 : 0.55; });
+    onTime((day) => { turfMat.color.setHex(day ? 0xd9dcc6 : 0x86948a); ao.material.opacity = day ? 0.3 : 0.55; });
   }
 
   // window light pools on the ground in front of the lit ground-floor windows
@@ -258,10 +265,10 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   pool(3.4, HD + 1.3, 4.2, 3.2, 0.4);      // porch lamp and step lights
 
   // ---------- the garden: boundary, hedges, beds, trees, pool, furniture ----------
-  const extraSpots = [], bloomSpots = [];
+  const extraSpots = [];
   const garden = buildGarden({
-    root, M, low, photo, addSway, lampLift, pave, glowPool: pool, onTime, twoTone,
-    spot: (...a) => extraSpots.push(a), bloom: (...a) => bloomSpots.push(a),
+    root, M, low, photo, addSway, lampLift, pave, glowPool: pool, onTime, twoTone, RIM,
+    spot: (...a) => extraSpots.push(a),
   });
   for (const m of GB.build(root, { receiveShadow: true })) m.matrixAutoUpdate = false;
   // stone kerb where gravel meets lawn
@@ -349,13 +356,12 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     const spots = [];
     // S(x, z, radius, base height, blooms): blooms picks a flower colour set, 0 = none
     const S = (x, z, r, y = 0, fl = 0) => spots.push([x, z, r, y, fl]);
-    for (let z = -5.4; z <= 5.4; z += 1.35) S(-HW - 0.9, z, 0.5 + R() * 0.2, 0, Math.abs(z) < 1 ? 2 : 0);
+    // Foundation planting, kept sparse. Flowers only where people arrive: under the
+    // living-room window, on the balcony and in the pots (and the lavender by the path).
+    for (const z of [-4.6, -1.5, 1.6, 4.7]) S(-HW - 0.9, z, 0.5 + R() * 0.2);
     S(-HW + 0.25, HD + 0.9, 0.5, 0, 1); S(-3.2, HD + 0.85, 0.4, 0, 1); S(-1.6, HD + 0.85, 0.42, 0, 3); S(0.1, HD + 0.85, 0.4, 0, 1);
-    S(HW + 0.7, HD - 0.5, 0.6); S(HW + 0.8, 3.6, 0.5, 0, 2); S(HW + 0.8, 1.0, 0.45, 0, 2);
-    for (let x = -3.4; x <= 4.4; x += 1.3) if (Math.abs(x) > 1.9) S(x, -HD - 1.0, 0.5, 0, x > 0 ? 3 : 0);
-    S(-11.0, 2.0, 0.75); S(-12.0, -4.5, 0.85); S(-9.5, -10.8, 0.75, 0, 2); S(7.5, -11.0, 0.8); S(10.8, 7.5, 0.75, 0, 3); S(-5.6, 12.0, 0.6); S(8.2, 11.0, 0.65);
-    S(-9.6, 7.6, 0.5, 0, 1); S(-7.4, 5.4, 0.45, 0, 3); S(-6.3, 9.3, 0.4, 0, 1);      // round the maple and the boulder
-    S(HW + 4.6, -3.0, 0.5, 0, 1); S(HW + 4.5, -0.6, 0.42, 0, 3); S(HW + 4.6, -5.2, 0.45, 0, 2);   // garden side of the terrace
+    S(HW + 0.7, HD - 0.5, 0.6); S(HW + 0.8, 2.2, 0.48);
+    S(-3.3, -HD - 1.0, 0.5); S(3.4, -HD - 1.0, 0.5);
     // planted boxes and pots on the house
     for (const x of PLANTERS.balcony) { S(x - 0.3, HD + 1.47, 0.3, F2 + 0.62, 1); S(x + 0.32, HD + 1.47, 0.28, F2 + 0.62, 3); }
     S(4.22, HD + 0.5, 0.42, 0.9); S(1.93, HD + 0.48, 0.3, 0.78, 2);
@@ -396,8 +402,8 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     // mesh. This is where the garden gets its colour.
     const SETS = [null, [0xf4efe4, 0xf7e9d2, 0xe9e2d0], [0xeaa6b6, 0xf2c4cc, 0xd98aa0], [0xb8a4dc, 0xd3c6ec, 0x9c8fd0]];
     const nPer = low ? 14 : 28;
-    // [x, z, radius, base height, colour set, how many]; trees in blossom come from the garden
-    const fs = [...spots.filter((sp) => sp[4]).map((sp) => [...sp, nPer]), ...bloomSpots];
+    // [x, z, radius, base height, colour set, how many]
+    const fs = spots.filter((sp) => sp[4]).map((sp) => [...sp, nPer]);
     const total = fs.reduce((a, f) => a + f[5], 0);
     const blooms = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), total);
     const bt = twoTone(blooms, total);
@@ -418,26 +424,6 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     }
     bt.done();
     root.add(blooms);
-  }
-
-  // ---------- background woods ----------
-  // Two rings of a keyed woodland-edge photo (colour JPEG + 8-bit alpha), mirrored around
-  // the yard: 2 draw calls, 192 triangles, no per-frame work. The far ring is taller, bluer
-  // and offset, which gives the tree line some depth as the camera orbits.
-  {
-    const ring = (radius, height, y0, repeats, offset, tint, dayTint) => {
-      const set = (t) => { t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.x = repeats; t.offset.x = offset; };
-      const map = photo(ASSET + 'tex/treeline.jpg'), alpha = photo(ASSET + 'tex/treeline-a.png', { srgb: false });
-      set(map); set(alpha);
-      const mat = new THREE.MeshBasicMaterial({ map, alphaMap: alpha, alphaTest: 0.5, color: tint, side: THREE.BackSide });
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 48, 1, true), mat);
-      mesh.position.y = y0 + height / 2;
-      root.add(mesh);
-      // the photo was taken at dusk: by day it is lifted and warmed, the far ring hazed
-      onTime((day) => { if (day) mat.color.setRGB(...dayTint); else mat.color.setHex(tint); });
-    };
-    ring(64, 17, -0.6, 8, 0.13, weather === 'rain' ? 0x4a5058 : 0x7c8894, [1.95, 1.8, 1.3]);
-    ring(98, 27, -0.6, 8, 0.61, weather === 'rain' ? 0x3a4048 : 0x55657e, [1.6, 1.7, 1.55]);
   }
 
   // ---------- garden lamps (switch on one by one) ----------
