@@ -1,7 +1,7 @@
 // The garden: a walled plot on its own small island. Kept deliberately spare — two trees (the
 // red maple by the forecourt, a white birch behind the terrace), lavender along the path, a
 // clipped hedge on the two sheltered sides — plus the things a family leaves outside: a swing,
-// a fire bowl with chairs, a bench, a still pool, and a jetty with a dinghy at the gate.
+// a fire bowl with chairs, a bench, a still pool, and a jetty with a launch at the gate.
 // No animals.
 //
 // Cost (see README): everything static goes into one Batch (one draw call per material),
@@ -10,6 +10,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { rng, TEX, Batch, ASSET } from './util.js';
 import { HW, HD } from './house.js';
 import { WATER_Y } from './lake.js';
+import { buildBoat } from './boat.js';
 
 // plot boundary (the garden wall) and the gate in the south wall, in line with the front door
 export const PLOT = { x0: -13.5, x1: 14, z0: -11.8, z1: 16, gate: 2.87, gateW: 2.6 };
@@ -69,8 +70,6 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     birch: S({ map: birchBark(), roughness: 0.85 }),
     bark: S({ color: 0x4a3c32, roughness: 0.9 }),
     rope: S({ color: 0xb9a888, roughness: 1 }),
-    paint: S({ color: 0xece8df, roughness: 0.5, side: THREE.DoubleSide }),       // the dinghy, outside
-    boatWood: tint(M.cedar, { side: THREE.DoubleSide, roughness: 0.6 }),         // … and inside
     lantern: new THREE.MeshBasicMaterial({ color: 0xffdfae, toneMapped: false }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff8a3a, toneMapped: false }),
   };
@@ -153,66 +152,21 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     for (let i = 0; i + 1 < west.length; i++) line(B, mat.rope, west[i].clone().setY(west[i].y - 0.1), west[i + 1].clone().setY(west[i + 1].y - 0.1), 0.017, 0.2, 8);
   }
 
-  // ---------- the dinghy, tied alongside ----------
-  const boat = new THREE.Group();
+  // ---------- the launch, tied alongside (boat.js) ----------
+  const { boat, bow, stern, length: BL, beam: BW } = buildBoat({ M });
   {
-    const L = 3.3, Bm = 0.66, NT = 14, NA = 12, BB = new Batch();
-    const half = (t) => Bm * (t < 0.4 ? 0.8 + 0.2 * Math.sin(t / 0.4 * Math.PI / 2) : Math.pow(Math.cos((t - 0.4) / 0.6 * Math.PI / 2), 0.75));
-    const sheer = (t) => 0.3 + 0.2 * Math.pow(Math.max(t - 0.3, 0) / 0.7, 2) + (t < 0.3 ? 0.03 * Math.pow(1 - t / 0.3, 2) : 0);
-    const keel = (t) => -0.2 + 0.17 * Math.pow(Math.max(t - 0.72, 0) / 0.28, 2);
-    // a point on the hull: t along the length (0 = stern), a across (-1 … 1), `inset` for the lining
-    const pt = (t, a, inset = 0) => {
-      const s = Math.abs(a), b = Math.max(half(t) - inset, 0), yk = keel(t) + inset, ys = sheer(t) - inset * 0.2;
-      return V3(Math.sign(a) * b * (1 - Math.pow(1 - s, 1.8)), yk + (ys - yk) * Math.pow(s, 2.2), (t - 0.5) * L);
-    };
-    const skin = (inset, closed) => {
-      const pos = [], idx = [];
-      for (let i = 0; i <= NT; i++) for (let j = 0; j <= NA; j++) { const v = pt(i / NT, j / NA * 2 - 1, inset); pos.push(v.x, v.y, v.z); }
-      for (let i = 0; i < NT; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-      // transom: a fan closing the stern
-      if (closed) { const c = pos.length / 3; pos.push(0, sheer(0) - 0.02, -0.5 * L); for (let j = 0; j < NA; j++) idx.push(c, j, j + 1); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-      return g;
-    };
-    BB.add(skin(0, true), mat.paint); BB.add(skin(0.022, false), mat.boatWood);
-    // bottom boards: they also keep the water, which is one flat sheet, out of the boat
-    {
-      const y = 0.035, pos = [], idx = [];
-      const wAt = (t) => { const s = Math.pow(Math.max(y - keel(t), 0.001) / (sheer(t) - keel(t)), 1 / 2.2); return Math.max(half(t) - 0.022, 0) * (1 - Math.pow(1 - s, 1.8)); };
-      for (let i = 0; i <= NT; i++) { const t = i / NT * 0.985, w = wAt(t); pos.push(-w, y, (t - 0.5) * L, w, y, (t - 0.5) * L); }
-      for (let i = 0; i < NT; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-      BB.add(g, mat.boatWood);
-    }
-    // gunwale: a rail along the sheer, both sides
-    for (const s of [-1, 1]) for (let i = 0; i < NT; i++) line(BB, mat.boatWood, pt(i / NT, s), pt((i + 1) / NT, s), 0.022);
-    // thwarts, sized to the hull where they sit
-    const seat = (t, y, d) => {
-      const s = Math.pow((y - keel(t)) / (sheer(t) - keel(t)), 1 / 2.2), w = 2 * half(t) * (1 - Math.pow(1 - s, 1.8)) - 0.03;
-      BB.box(w, 0.025, d, mat.boatWood, 0, y, (t - 0.5) * L);
-    };
-    seat(0.07, 0.15, 0.3); seat(0.4, 0.14, 0.22); seat(0.68, 0.17, 0.2);
-    // oars shipped along the thwarts
-    for (const s of [-1, 1]) {
-      const a = V3(s * 0.2, 0.175, -1.15), b = V3(s * 0.3, 0.2, 0.75);
-      line(BB, mat.boatWood, a, b, 0.017);
-      BB.add(new THREE.BoxGeometry(0.11, 0.014, 0.5), mat.boatWood, T4(s * 0.19, 0.172, -1.36, -s * 0.05, -0.013));
-    }
-    BB.build(boat, { castShadow: true });
-    boat.position.set(gate + jw / 2 + 0.26 + Bm + 0.12, WATER_Y, jz0 + 4.5);
-    boat.rotation.y = 0.05;
+    boat.position.set(gate + jw / 2 + 0.5 + BW / 2, WATER_Y, jz0 + 3.75);
+    boat.rotation.y = 0.03;
     root.add(boat);
-    // painter from the stem to the end post, stern line to the middle one
+    // bow line to the end post, stern line to the first one
     const east = posts.filter((p) => p.x > gate);
-    const w = (v) => v.applyAxisAngle(V3(0, 1, 0), boat.rotation.y).add(boat.position);
-    line(B, mat.rope, w(pt(1, 0).setY(sheer(1) - 0.02)), east[2].clone().setY(east[2].y - 0.14), 0.012, 0.12, 8);
-    line(B, mat.rope, w(pt(0.03, -1)), east[1].clone().setY(east[1].y - 0.12), 0.012, 0.1, 8);
+    const w = (v) => v.clone().applyAxisAngle(V3(0, 1, 0), boat.rotation.y).add(boat.position);
+    line(B, mat.rope, w(bow), east[2].clone().setY(east[2].y - 0.14), 0.014, 0.1, 8);
+    line(B, mat.rope, w(stern), east[0].clone().setY(east[0].y - 0.12), 0.014, 0.08, 8);
   }
   // what the water cannot do for itself: a soft dark patch under the jetty and under the boat
   const shade = new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
-  for (const [x, z, w, d] of [[gate, jz0 + jl / 2 - 0.3, jw + 1.6, jl + 1.6], [boat.position.x, boat.position.z, 2.6, 5.0]]) {
+  for (const [x, z, w, d] of [[gate, jz0 + jl / 2 - 0.3, jw + 1.6, jl + 1.6], [boat.position.x, boat.position.z, BW + 1.9, BL + 2.4]]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shade);
     m.position.set(x, WATER_Y + 0.012, z); m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
   }
@@ -411,8 +365,8 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
   return {
     update(t, wind) {
       swing.rotation.x = 0.03 + Math.sin(t * 1.35) * 0.05 * (0.4 + wind);
-      boat.position.y = by + Math.sin(t * 0.9) * 0.018;
-      boat.rotation.z = Math.sin(t * 0.7) * 0.03; boat.rotation.x = Math.sin(t * 0.53 + 1) * 0.012;
+      boat.position.y = by + Math.sin(t * 0.8) * 0.014;
+      boat.rotation.z = Math.sin(t * 0.6) * 0.014; boat.rotation.x = Math.sin(t * 0.47 + 1) * 0.005;
       if (fireGlow.visible) fireGlow.material.opacity = 0.62 + 0.13 * Math.sin(t * 7.3) * Math.sin(t * 3.1);
     },
   };
