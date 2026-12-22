@@ -3,10 +3,12 @@
 // call, everything pauses in room mode. The garden itself is in garden.js.
 import * as THREE from '../../vendor/three.module.min.js';
 import { rng, TEX, Batch, clamp, smooth, lerp, ASSET } from './util.js';
-import { HW, HD, F2, PLANTERS, EAVE, TANP } from './house.js';
+import { HW, HD, F2, PLANTERS } from './house.js';
 import { buildGarden, PLOT } from './garden.js';
 import { TIMES } from './lighting.js';
-import { buildLake, SHORE_GLSL, shoreUniforms } from './lake.js';
+import { buildClouds, CLOUD_GLSL, cloudUniforms } from './clouds.js';
+import { buildCity } from './skycity.js';
+import { CX, CZ } from './skyland.js';
 
 export const WEATHERS = { clear: 0.7, wind: 0.2, rain: 0.1 };
 export function pickWeather(forced) {
@@ -45,7 +47,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   const root = new THREE.Group(); root.name = 'yard'; scene.add(root);
   const B = new Batch();
   const out = { root, update: () => {} };
-  const low = quality === 'low';
+  const low = quality === 'low', lite = quality !== 'high';      // lite: phones, too
   // what differs between night and day registers here; out.setTime runs them all
   const timeSwaps = [];
   const onTime = (fn) => timeSwaps.push(fn);
@@ -78,9 +80,9 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   // the warm band at its bottom edge is stretched up from the horizon in the west and tucked
   // below it elsewhere. Rain, and the moment before the photo arrives, use the
   // four-colour gradient.
-  // skyAt(direction, sun disc on/off) and shoreAt (the far bank, see lake.js): also used by
-  // the lake, to mirror them
-  const SKY_GLSL = `uniform vec3 cTop,cMid,cHor,cWarm,uSun; uniform sampler2D tSky,tDay; uniform float uPhoto,uDay;
+  // By day it is a plain gradient; the clouds, day and night, come from one picture
+  // (clouds.js). skyAt(direction, sun disc on/off) is also what the sea of clouds fades into.
+  const SKY_GLSL = `uniform vec3 cTop,cMid,cHor,cWarm,uSun; uniform sampler2D tSky; uniform float uPhoto,uDay;
     vec3 skyAt(vec3 dir, float disc){ float h = clamp(dir.y,0.0,1.0);
       vec3 c = mix(cHor, cMid, smoothstep(0.0,0.28,h)); c = mix(c, cTop, smoothstep(0.25,0.85,h));
       float west = max(0.0, dot(normalize(vec3(dir.x,0.0,dir.z)), normalize(vec3(-0.8,0.0,-0.3))));
@@ -92,24 +94,24 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
         c = texture2D(tSky, vec2(atan(dir.z, dir.x) * 0.3183, clamp(v, 0.01, 0.99))).rgb;
       }
       if (uDay > 0.5) {
-        c = texture2D(tDay, vec2(atan(dir.z, dir.x) * 0.3183, 0.02 + 0.96 * pow(h, 0.8))).rgb;
+        c = mix(vec3(0.44, 0.64, 0.86), vec3(0.15, 0.36, 0.76), smoothstep(0.0, 0.34, h)); c = mix(c, vec3(0.035, 0.14, 0.47), smoothstep(0.2, 0.95, h));
         float s = max(dot(dir, uSun), 0.0);
         c += vec3(1.0, 0.96, 0.88) * (pow(s, 900.0) * 4.0 * disc + pow(s, 24.0) * 0.22);
       }
       return c; }
-    ${SHORE_GLSL}`;
+    ${CLOUD_GLSL}`;
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       cTop: { value: new THREE.Color(skyCols.top) }, cMid: { value: new THREE.Color(skyCols.mid) },
       cHor: { value: new THREE.Color(skyCols.hor) }, cWarm: { value: new THREE.Color(skyCols.warm) },
       tSky: { value: null }, uPhoto: { value: 0 },
-      tDay: { value: null }, uDay: { value: 0 }, uGain: { value: 1 }, uSun: { value: new THREE.Vector3(...TIMES.day.from).normalize() },
-      ...shoreUniforms(),
+      uDay: { value: 0 }, uGain: { value: 1 }, uSun: { value: new THREE.Vector3(...TIMES.day.from).normalize() },
+      ...cloudUniforms(),
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
     fragmentShader: `${SKY_GLSL} uniform float uGain; varying vec3 vP;
-      void main(){ vec3 d = normalize(vP); gl_FragColor = vec4(shoreAt(skyAt(d, 1.0), cameraPosition, d) * uGain, 1.0);
+      void main(){ vec3 d = normalize(vP); gl_FragColor = vec4(bankAt(skyAt(d, 1.0), d) * uGain, 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -124,18 +126,13 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
       skyMat.uniforms.tSky.value = t; skyMat.uniforms.uPhoto.value = 1; res();
     }, undefined, () => {});
   });
-  // the day sky is fetched the first time it is needed
-  let dayReady = null;
-  out.skyFor = (day) => {
-    if (!day) return out.skyReady;
-    return dayReady ||= new Promise((res) => {
-      new THREE.TextureLoader().load(ASSET + 'tex/sky-day.jpg', (t) => {
-        t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-        skyMat.uniforms.tDay.value = t; res();
-      }, undefined, () => res());
-    });
-  };
-  onTime((day) => { skyMat.uniforms.uDay.value = day && skyMat.uniforms.tDay.value ? 1 : 0; });
+  out.bankReady = new Promise((res) => {
+    new THREE.TextureLoader().load(ASSET + 'tex/cloudbank.jpg', (t) => {
+      t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      skyMat.uniforms.tBank.value = t; skyMat.uniforms.uBankOn.value = 1; res();
+    }, undefined, () => res());
+  });
+  onTime((day) => { skyMat.uniforms.uDay.value = day ? 1 : 0; });
   // one image, several textures (each with its own repeat) — used by the woods and plants
   const photo = (url, { srgb = true, onLoad } = {}) => {
     const t = new THREE.Texture();
@@ -189,14 +186,6 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     root.add(moon);
     onTime((day) => { moon.visible = !day; });
   }
-
-  // ---------- the lake ----------
-  // The plot is an island in a lake: water out to a far wooded bank (drawn by the sky's shader).
-  const RIM = 1.15;      // stone walk outside the garden wall
-  buildLake({
-    root, sky: skyMat.uniforms, skyGLSL: SKY_GLSL, uTime: SWAY.uTime, onTime, weather, house: [HW, EAVE, HD, TANP],
-    rect: [(PLOT.x0 + PLOT.x1) / 2, (PLOT.z0 + PLOT.z1) / 2, (PLOT.x1 - PLOT.x0) / 2 + RIM, (PLOT.z1 - PLOT.z0) / 2 + RIM],
-  });
 
   // ---------- ground ----------
   // Gravel only where people walk: an apron round the house and a forecourt to the south
@@ -270,9 +259,12 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
   // ---------- the garden: boundary, hedges, beds, trees, pool, furniture ----------
   const extraSpots = [];
   const garden = buildGarden({
-    root, M, low, photo, addSway, lampLift, pave, glowPool: pool, onTime, twoTone, RIM,
+    root, M, low, lite, photo, addSway, lampLift, pave, glowPool: pool, onTime, twoTone, uTime: SWAY.uTime,
     spot: (...a) => extraSpots.push(a),
   });
+  // ---------- the islands around, and the clouds under everything ----------
+  const city = buildCity({ root, onTime, uTime: SWAY.uTime, low: lite, reduced });
+  out.clouds = buildClouds({ root, sky: skyMat.uniforms, skyGLSL: SKY_GLSL, uTime: SWAY.uTime, onTime, weather, quality, isle: [CX, CZ, 23], mist: [...garden.mist, ...city.mist] });
   for (const m of GB.build(root, { receiveShadow: true })) m.matrixAutoUpdate = false;
   // stone kerb where gravel meets lawn
   {
@@ -566,7 +558,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
 
   let age = 0, isDay = false, lampT0 = 0;
   // Night and day. Lamps, stars and window glows are night things; by day the sky, the
-  // woods and the plant colours change. Called behind a fade, so everything switches at once.
+  // clouds and the plant colours change. Called behind a fade, so everything switches at once.
   out.setTime = (day) => {
     if (isDay && !day) lampT0 = age;      // lamps come on one by one again at dusk
     isDay = day;
@@ -578,7 +570,7 @@ export function buildYard(scene, M, { quality, weather, reduced, events: eventsO
     age += dt;
     SWAY.uWind.value = reduced ? 0 : windBase * (0.75 + 0.25 * Math.sin(t * 0.13) + 0.15 * Math.sin(t * 0.71));
     if (stars) stars.material.uniforms.uFade.value = reduced ? 1 : smooth(clamp((age - lampT0 - 2) / 40, 0, 1)) * (weather === 'wind' ? 0.8 : 1);
-    garden.update(t, SWAY.uWind.value);
+    garden.update(t, SWAY.uWind.value); city.update(t, SWAY.uWind.value);
     // lamps come on one after another during the first seconds
     lamps.forEach((l, i) => {
       const k = isDay ? 0 : reduced ? 1 : smooth(clamp((age - lampT0 - 1.2 - i * 0.55) / 0.6, 0, 1));

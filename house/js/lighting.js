@@ -31,7 +31,7 @@ export function installZoneLighting() {
   float hzBay = step( hzX, 1.72 ) * step( hzP.z, ${f(-HD + 0.3)} ) * step( ${f(-HD - 0.82)}, hzP.z ) * step( 3.7, hzP.y ) * step( hzP.y, 6.1 );
   float hzDormer = step( ${f(DORMER.xBack - 0.1)}, hzP.x ) * step( hzP.x, ${f(DORMER.xFront + 0.02)} ) * step( -0.77, hzP.z ) * step( hzP.z, 1.37 ) * step( 6.4, hzP.y ) * step( hzP.y, 8.95 );
   float hzIn = max( hzMain, max( hzBay, hzDormer ) );
-  float hzNear = step( hzX, ${f(HW + 0.7)} ) * step( hzZ, ${f(HD + 0.7)} );
+  float hzNear = step( hzX, ${f(HW + 0.7)} ) * step( hzZ, ${f(HD + 0.7)} ) * step( -0.3, hzP.y );      // not the rock under the house
   float hzBase = mix( 0.62, 1.0, smoothstep( 0.0, 1.3, hzP.y ) );
   float hzEave = mix( 1.0, 0.55, smoothstep( hzRoof - 1.1, hzRoof - 0.05, hzP.y ) * step( hzP.y, hzRoof + 0.03 ) );
   float hzOut = mix( 1.0, hzBase * hzEave, hzNear );
@@ -75,7 +75,7 @@ export function buildLights(scene, renderer, quality) {
   const s = glow.shadow;
   s.mapSize.setScalar(quality === 'low' ? 1024 : 2048);
   const c = s.camera;
-  c.left = -22; c.right = 22; c.top = 19; c.bottom = -16; c.near = 2; c.far = 84;      // the whole garden
+  c.left = -27; c.right = 27; c.top = 24; c.bottom = -25; c.near = 2; c.far = 90;      // the garden and the lower lawn
   c.updateProjectionMatrix();
   s.bias = -0.0006; s.normalBias = 0.035; s.radius = 2.5;
   const base = { hemi: hemi.intensity, glow: glow.intensity };

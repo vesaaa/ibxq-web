@@ -1,4 +1,4 @@
-// IBXQ homepage: the house at seven in the evening.
+// IBXQ homepage: a house on an island in the sky.
 // Outside: drag to orbit 360°, wheel / pinch to zoom, camera always stays outside.
 // Tap a lit window (or a room chip) → fly to that window, fade, and land on the room's
 // fixed camera, where only a small look-around is allowed. No auto-rotation anywhere.
@@ -69,7 +69,7 @@ function start() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(weather === 'rain' ? 0x2c3444 : 0x2a3d63, weather === 'rain' ? 0.02 : 0.009);
+  scene.fog = new THREE.FogExp2(weather === 'rain' ? 0x2c3444 : 0x2a3d63, weather === 'rain' ? 0.012 : 0.0042);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 900);
 
   makeTextures(quality);
@@ -127,7 +127,7 @@ function start() {
     const pm = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
     envScene.add(yard.sky.clone());
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 16), new THREE.MeshBasicMaterial({ color: 0x15171a }));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 16), new THREE.MeshBasicMaterial({ color: timeNow === 'day' ? 0x7d8b9c : 0x1a2036 }));      // light coming up from the clouds
     ground.rotation.x = -Math.PI / 2; ground.position.y = -2;
     envScene.add(ground);
     // by day the sky would flood every surface with ambient light and flatten the sun: it
@@ -139,7 +139,7 @@ function start() {
     pm.dispose();
   };
   makeEnv();
-  yard.skyReady.then(makeEnv);
+  Promise.all([yard.skyReady, yard.bankReady]).then(makeEnv);
 
   // ---------- day and night ----------
   // Which one to open with is decided in index.html (clock, `?time=`, or the visitor's own
@@ -153,7 +153,7 @@ function start() {
     timeNow = name;
     document.documentElement.dataset.time = name;
     lights.setTime(name);
-    if (weather !== 'rain') { scene.fog.color.setHex(day ? 0xb9cfe8 : 0x2a3d63); scene.fog.density = day ? 0.0032 : 0.009; }
+    if (weather !== 'rain') { scene.fog.color.setHex(day ? 0xb9cfe8 : 0x2a3d63); scene.fog.density = day ? 0.0026 : 0.0036; }
     yard.setTime(day);
     // lamps indoors: off by day, a little neutral fill stands in for daylight bouncing round the room
     for (const [l, i, c] of roomLights) { l.intensity = i * (day ? 0.32 : 1); l.color.copy(c); if (day) l.color.lerp(dayWhite, 0.65); }
@@ -170,7 +170,6 @@ function start() {
   }
   {
     const first = document.documentElement.dataset.time === 'day' ? 'day' : 'night';
-    if (first === 'day') yard.skyFor(true).then(() => { if (timeNow === 'day') { yard.setTime(true); makeEnv(); } });
     applyTime(first);
   }
 
@@ -225,24 +224,35 @@ function start() {
   const fade = $('#fade');
 
   // ---------- orbit (outside) ----------
-  const target = new THREE.Vector3(0.8, 4.3, 0);
-  // Opening view: from the south-east, low and near eye level. It shows the entrance with the
-  // letters, the long east side with the terrace, and the dormer, so the house reads wide.
-  const orbit = { theta: 0.8, phi: 0.075, r: 28, vt: 0, vp: 0 };
-  const LIM = { phiMin: THREE.MathUtils.degToRad(4), phiMax: THREE.MathUtils.degToRad(55), rMin: 17, rMax: 44 };
+  const target = new THREE.Vector3(0.8, 4.3, 0), pivot = target.clone();
+  // Opening view: from the south-east, far enough back to show the whole island hanging in
+  // the air, with the entrance, the terrace side and the falls towards the camera.
+  const orbit = { theta: 0.84, phi: 0.21, r: 56, vt: 0, vp: 0 };
+  const LIM = { phiMax: THREE.MathUtils.degToRad(55), rMin: 17, rMax: 68 };
+  // Close in, the camera looks at the house; further out it looks at the island as a whole.
+  const targetY = (r) => lerp(4.3, -3.2, smooth(clamp((r - 24) / 32, 0, 1)));
+  // Near the island the camera stays above the turrets and the airship; from further away it
+  // may sink below the edge and look up at the rock.
+  const phiMin = (r) => Math.asin(clamp(((r < 36 ? lerp(5.5, 6.4, smooth(clamp((r - 20) / 6, 0, 1))) : lerp(6.4, -15, smooth(clamp((r - 36) / 14, 0, 1)))) - targetY(r)) / r, -0.5, 0.9));
   function fitRadius() {
     const a = camera.aspect;
     camera.fov = a < 0.8 ? 52 : 40;
     const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const need = Math.max(10.5 / (halfH * Math.min(a, 1.5)), 10.0 / halfH);
-    LIM.rMax = Math.max(44, need * 1.35);
+    const need = Math.min(78, Math.max(23.5 / (halfH * Math.min(a, 1.5)), 22.6 / halfH));
+    LIM.rMax = Math.max(68, need * 1.1);
     return clamp(need, LIM.rMin, LIM.rMax);
   }
+  // The arrival: once, as the page opens, the camera drifts the last stretch in. It ends by
+  // itself, and any touch, key or click hands the camera over where it is.
+  const arrive = { k: reduced || Q.has('view') || Q.has('room') ? 0 : 1, on: false };
+  const settle = () => { if (!arrive.k) return; const e = smooth(arrive.k); orbit.r *= 1 + 0.14 * e; orbit.theta += 0.14 * e; orbit.phi += 0.05 * e; arrive.k = 0; };
   function orbitPose(o, outPos) {
+    const e = smooth(arrive.k), r = o.r * (1 + 0.14 * e), ph = o.phi + 0.05 * e, th = o.theta + 0.14 * e;
+    target.y = targetY(r);
     return outPos.set(
-      target.x + o.r * Math.cos(o.phi) * Math.sin(o.theta),
-      target.y + o.r * Math.sin(o.phi),
-      target.z + o.r * Math.cos(o.phi) * Math.cos(o.theta));
+      target.x + r * Math.cos(ph) * Math.sin(th),
+      target.y + r * Math.sin(ph),
+      target.z + r * Math.cos(ph) * Math.cos(th));
   }
 
   // ---------- mode state ----------
@@ -255,7 +265,7 @@ function start() {
 
   // Flights interpolate in orbit coordinates around the house (yaw, pitch, distance), so the
   // camera swings around the outside instead of cutting through walls.
-  const toOrbit = (p) => { const d = p.clone().sub(target); const r = d.length(); return { theta: Math.atan2(d.x, d.z), phi: Math.asin(clamp(d.y / r, -1, 1)), r }; };
+  const toOrbit = (p) => { const d = p.clone().sub(pivot); const r = d.length(); return { theta: Math.atan2(d.x, d.z), phi: Math.asin(clamp(d.y / r, -1, 1)), r }; };
   function flyTo(pos, lookAt, fov, dur, done) {
     const a = toOrbit(camera.position), b = toOrbit(pos);
     let dth = b.theta - a.theta;
@@ -298,7 +308,6 @@ function start() {
     if (name === timeNow || timeBusy || mode === 'flying') return;
     timeBusy = true;
     if (byUser) { try { sessionStorage.setItem('ibxq-time', name); } catch { /* private mode */ } }
-    await yard.skyFor(name === 'day');
     await fadeTo(1, 0.3);
     applyTime(name); syncTimeBtn();
     await fadeTo(0, 0.5);
@@ -318,6 +327,7 @@ function start() {
   async function enterRoom(id) {
     if (mode === 'flying' || timeBusy) return;
     if (mode === 'room') { if (id !== cur) await switchRoom(id); return; }
+    settle();
     mode = 'flying'; cur = id;
     saved = { ...orbit };
     document.body.classList.add('busy');
@@ -399,6 +409,7 @@ function start() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());      // a long press on a phone is a drag that has not moved yet
   canvas.addEventListener('pointerdown', (e) => {
     if (aboutOpen()) setAbout(false);
+    settle();
     canvas.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 1) { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; orbit.vt = orbit.vp = 0; }
@@ -419,7 +430,7 @@ function start() {
     const k = 1 / Math.max(300, Math.min(innerWidth, innerHeight));
     if (mode === 'outside') {
       orbit.vt = -dx * k * 3.2; orbit.vp = dy * k * 2.2;
-      orbit.theta += orbit.vt; orbit.phi = clamp(orbit.phi + orbit.vp, LIM.phiMin, LIM.phiMax);
+      orbit.theta += orbit.vt; orbit.phi = clamp(orbit.phi + orbit.vp, phiMin(orbit.r), LIM.phiMax);
     } else if (mode === 'room') {
       look.yaw = clamp(look.yaw + dx * k * 1.4, -0.436, 0.436);       // ±25°
       look.pitch = clamp(look.pitch + dy * k * 1.0, -0.175, 0.175);   // ±10°
@@ -434,7 +445,7 @@ function start() {
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
+    e.preventDefault(); settle();
     if (mode === 'outside') orbit.r = clamp(orbit.r * Math.exp(e.deltaY * 0.0012), LIM.rMin, LIM.rMax);
   }, { passive: false });
   function pick(e) {
@@ -464,10 +475,11 @@ function start() {
     if (e.key === 'Escape') exitRoom();
     if (/^[1-5]$/.test(e.key)) enterRoom(ORDER[+e.key - 1]);
     if (mode === 'outside') {
+      if (e.key.startsWith('Arrow')) settle();
       if (e.key === 'ArrowLeft') orbit.theta -= 0.15;
       if (e.key === 'ArrowRight') orbit.theta += 0.15;
-      if (e.key === 'ArrowUp') orbit.phi = clamp(orbit.phi + 0.08, LIM.phiMin, LIM.phiMax);
-      if (e.key === 'ArrowDown') orbit.phi = clamp(orbit.phi - 0.08, LIM.phiMin, LIM.phiMax);
+      if (e.key === 'ArrowUp') orbit.phi = clamp(orbit.phi + 0.08, phiMin(orbit.r), LIM.phiMax);
+      if (e.key === 'ArrowDown') orbit.phi = clamp(orbit.phi - 0.08, phiMin(orbit.r), LIM.phiMax);
     }
   });
 
@@ -508,20 +520,26 @@ function start() {
     t += dt;
 
     if (mode === 'outside') {
+      if (arrive.on && arrive.k) arrive.k = Math.max(0, arrive.k - dt / 6);
       if (!ptrs.size) {     // inertia after release (stops quickly; never self-starts)
         orbit.vt *= Math.pow(0.04, dt); orbit.vp *= Math.pow(0.04, dt);
         if (Math.abs(orbit.vt) > 1e-5) orbit.theta += orbit.vt;
-        if (Math.abs(orbit.vp) > 1e-5) orbit.phi = clamp(orbit.phi + orbit.vp, LIM.phiMin, LIM.phiMax);
+        if (Math.abs(orbit.vp) > 1e-5) orbit.phi = clamp(orbit.phi + orbit.vp, phiMin(orbit.r), LIM.phiMax);
       }
+      orbit.phi = Math.max(orbit.phi, phiMin(orbit.r));      // zooming in from below lifts the camera over the edge
       orbitPose(orbit, camera.position);
-      camera.position.y = Math.max(camera.position.y, 0.8);
       camera.lookAt(target);
     } else if (anim.active) {
       anim.t += dt / anim.dur;
       const k = ease(Math.min(1, anim.t));
       const kr = smooth(clamp((k - 0.15) / 0.85, 0, 1));     // close in after most of the swing
       const th = lerp(anim.a.theta, anim.b.theta, k), ph = lerp(anim.a.phi, anim.b.phi, k), rr = lerp(anim.a.r, anim.b.r, kr);
-      camera.position.set(target.x + rr * Math.cos(ph) * Math.sin(th), target.y + rr * Math.sin(ph), target.z + rr * Math.cos(ph) * Math.cos(th));
+      camera.position.set(pivot.x + rr * Math.cos(ph) * Math.sin(th), pivot.y + rr * Math.sin(ph), pivot.z + rr * Math.cos(ph) * Math.cos(th));
+      {     // coming up from below: over the edge of the terrace first, then down to the window
+        const d = Math.hypot(camera.position.x, camera.position.z);
+        const floor = d > 16 ? lerp(-32, 6, smooth(clamp((40 - d) / 14, 0, 1))) : lerp(1.3, 6, smooth(clamp((d - 11) / 5, 0, 1)));
+        camera.position.y = Math.max(camera.position.y, floor);
+      }
       tmpL.lerpVectors(anim.fromL, anim.toL, k * k);
       camera.lookAt(tmpL);
       camera.fov = lerp(anim.fov0, anim.fov1, k); camera.updateProjectionMatrix();
@@ -573,7 +591,8 @@ function start() {
     frames++; acc += dt;
     if (!perfChecked && t > 3 && frames > 90) {
       const avg = acc / frames;
-      if (avg > 1 / 40 && dpr > 1) { dpr = Math.max(1, dpr * 0.75); renderer.setPixelRatio(dpr); resize(); frames = 0; acc = 0; }
+      if (avg > 1 / 40 && yard.clouds.steps > 13) { yard.clouds.setSteps(13); frames = 0; acc = 0; }      // the clouds are the largest cost
+      else if (avg > 1 / 40 && dpr > 1) { dpr = Math.max(1, dpr * 0.75); renderer.setPixelRatio(dpr); resize(); frames = 0; acc = 0; }
       else perfChecked = true;
     }
     if (dbg && frames % 15 === 0) {
@@ -592,7 +611,7 @@ function start() {
     if (revealed) return;
     revealed = true;
     lights.refreshShadows();
-    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('ready')));
+    requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.classList.add('ready'); arrive.on = true; }));
   };
   THREE.DefaultLoadingManager.onProgress = (_url, n, total) => { bar.style.transform = `scaleX(${(n / total).toFixed(3)})`; };
   THREE.DefaultLoadingManager.onLoad = reveal;

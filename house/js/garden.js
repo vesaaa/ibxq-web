@@ -1,19 +1,17 @@
-// The garden: a walled plot on its own small island. Kept deliberately spare — two trees (the
-// red maple by the forecourt, a white birch behind the terrace), lavender along the path, a
-// clipped hedge on the two sheltered sides — plus the things a family leaves outside: a swing,
-// a fire bowl with chairs, a bench, a still pool, and a jetty with a launch at the gate.
-// No animals.
+// The garden: a walled plot on top of the island (skyland.js is everything below it). Kept
+// deliberately spare — two trees (the red maple by the forecourt, a white birch behind the
+// terrace), lavender along the path, a clipped hedge on the two sheltered sides — plus the
+// things a family leaves outside: a swing, a fire bowl with chairs, a bench, a still pool, and
+// a jetty at the gate with a small airship. No animals.
 //
 // Cost (see README): everything static goes into one Batch (one draw call per material),
-// leaf cards and grass tufts are one InstancedMesh each; only the swing and the boat move.
+// leaf cards and grass tufts are one InstancedMesh each; only the swing and the airship move.
 import * as THREE from '../../vendor/three.module.min.js';
 import { rng, TEX, Batch, ASSET } from './util.js';
 import { HW, HD } from './house.js';
-import { WATER_Y } from './lake.js';
-import { buildBoat } from './boat.js';
-
-// plot boundary (the garden wall) and the gate in the south wall, in line with the front door
-export const PLOT = { x0: -13.5, x1: 14, z0: -11.8, z1: 16, gate: 2.87, gateW: 2.6 };
+import { buildAirship } from './airship.js';
+import { buildSkyland, outline, CZ, PLOT, RIM } from './skyland.js';
+export { PLOT };
 
 function birchBark() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
@@ -53,7 +51,7 @@ function tuftGeometry(R, blades) {
   return g;
 }
 
-export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glowPool, onTime, spot, twoTone, RIM }) {
+export function buildGarden({ root, M, low, lite, photo, addSway, lampLift, pave, glowPool, onTime, spot, twoTone, uTime }) {
   const R = rng(23);
   const B = new Batch();
   const S = (o) => new THREE.MeshStandardMaterial(o);
@@ -62,8 +60,6 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     hedge: S({ map: TEX.hedge, roughness: 0.92, color: 0x66735c }),
     mulch: S({ map: TEX.gravel, bumpMap: TEX.gravel, bumpScale: 3, roughness: 1, color: 0x5d4737 }),
     water: S({ color: 0x0d1d26, roughness: 0.05, metalness: 0, envMapIntensity: 1.5 }),
-    wet: S({ map: TEX.stone, color: 0x4d544b, roughness: 0.5 }),                // the quay at the waterline
-    quay: tint(M.stoneDark, { color: 0x86827b }),
     // weathered timber: grey, the oak photo only as relief
     jetty: S({ color: 0x9c948a, bumpMap: TEX.oak, bumpScale: 2, roughness: 0.92 }),
     pile: S({ color: 0x5f5850, bumpMap: TEX.oak, bumpScale: 2, roughness: 0.95 }),
@@ -86,21 +82,13 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     batch.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), seg, r, 5, false), m);
   };
 
-  // ---------- the island: a stone quay round the plot, a flagged walk outside the wall ----------
-  const ox0 = x0 - RIM, ox1 = x1 + RIM, oz0 = z0 - RIM, oz1 = z1 + RIM, ocx = (ox0 + ox1) / 2, ocz = (oz0 + oz1) / 2;
-  const OW = ox1 - ox0, OD = oz1 - oz0, lip = 0.07, top = 0.012;
+  // ---------- the stone walk on top of the terrace, outside the garden wall ----------
+  const ox0 = x0 - RIM, ox1 = x1 + RIM, oz0 = z0 - RIM, oz1 = z1 + RIM, ocx = (ox0 + ox1) / 2;
+  const OW = ox1 - ox0, lip = 0.2, top = 0.012;
   {
     const t = 0.14, yc = top - t / 2, w = RIM + 0.2 + lip;
     B.box(OW + 2 * lip, t, w, M.stone, ocx, yc, oz1 + lip - w / 2); B.box(OW + 2 * lip, t, w, M.stone, ocx, yc, oz0 - lip + w / 2);
     B.box(w, t, z1 - z0 - 0.4, M.stone, ox0 - lip + w / 2, yc, (z0 + z1) / 2); B.box(w, t, z1 - z0 - 0.4, M.stone, ox1 + lip - w / 2, yc, (z0 + z1) / 2);
-    // quay faces, down past the lake bed; a darker wet band where the water moves against them
-    const faces = (m, y0, y1, out) => {
-      const h = y1 - y0, yc2 = (y0 + y1) / 2, k = 0.5;
-      B.box(OW + 2 * out, h, k, m, ocx, yc2, oz1 + out - k / 2); B.box(OW + 2 * out, h, k, m, ocx, yc2, oz0 - out + k / 2);
-      B.box(k, h, OD + 2 * out, m, ox0 - out + k / 2, yc2, ocz); B.box(k, h, OD + 2 * out, m, ox1 + out - k / 2, yc2, ocz);
-    };
-    faces(mat.quay, WATER_Y - 0.1, top - 0.13, 0);
-    faces(mat.wet, WATER_Y - 1.6, WATER_Y + 0.26, 0.025);
   }
 
   // ---------- boundary: low stone wall all round, piers and an open gate to the south ----------
@@ -131,44 +119,37 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     for (let i = 1; i < 8; i++) part(hinge, 0.018, 1.02, 0.018, M.blackMetal, -s * L * i / 8, 0.67, 0);
   }
 
-  // ---------- jetty: boards on piles, straight out from the gate ----------
-  const jz0 = oz1 + lip, jl = 7.0, jw = 1.9, pitch = 0.168;
-  const posts = [];
+  // ---------- jetty: boards on struts, straight out from the gate over the edge of the island ----------
+  const jz0 = oz1 + lip, jl = 10.6, jw = 1.9, pitch = 0.168, posts = [];
   {
     for (let i = 0, n = Math.round(jl / pitch); i < n; i++) B.box(jw, 0.045, pitch - 0.018, mat.jetty, gate, top - 0.022, jz0 + (i + 0.5) * pitch);
-    for (const s of [-1, 1]) B.box(0.12, 0.2, jl, mat.pile, gate + s * 0.68, top - 0.145, jz0 + jl / 2);
-    [1.25, 3.7, 6.15].forEach((dz, i) => {
-      const z = jz0 + dz, tall = i === 2 ? 0.95 : 0.62;
-      B.box(jw + 0.56, 0.15, 0.15, mat.pile, gate, top - 0.33, z);
+    for (const s of [-1, 1]) B.box(0.14, 0.26, jl, mat.pile, gate + s * 0.68, top - 0.175, jz0 + jl / 2);
+    const edge = CZ + outline(Math.PI / 2 - 0.12);
+    [1.3, 4.3, 7.3, 10.3].forEach((dz) => {
+      const z = jz0 + dz;
+      B.box(jw + 0.56, 0.15, 0.15, mat.pile, gate, top - 0.36, z);
       for (const s of [-1, 1]) {
-        const x = gate + s * (jw / 2 + 0.13), y0 = WATER_Y - 1.5;
-        B.add(new THREE.CylinderGeometry(0.095, 0.11, tall - y0, 10), mat.pile, T4(x, (tall + y0) / 2, z));
-        B.add(new THREE.CylinderGeometry(0.075, 0.095, 0.03, 10), mat.jetty, T4(x, tall + 0.015, z));
+        const x = gate + s * (jw / 2 + 0.13), y0 = z < edge - 0.6 ? -5.4 : -0.55, tall = 0.95;
+        B.add(new THREE.CylinderGeometry(0.075, 0.095, tall - y0, 10), mat.pile, T4(x, (tall + y0) / 2, z));
+        B.add(new THREE.CylinderGeometry(0.06, 0.085, 0.03, 10), mat.jetty, T4(x, tall + 0.015, z));
+        if (z >= edge - 0.6) line(B, mat.pile, V3(x, -0.3, z), V3(x, -4.6 - (z - edge) * 0.35, edge - 0.9), 0.085);      // struts back to the rock
         posts.push(V3(x, tall, z));
       }
     });
-    // a rope rail along the west side
-    const west = posts.filter((p) => p.x < gate);
-    for (let i = 0; i + 1 < west.length; i++) line(B, mat.rope, west[i].clone().setY(west[i].y - 0.1), west[i + 1].clone().setY(west[i + 1].y - 0.1), 0.017, 0.2, 8);
+    // rope rails: all along the east side, and to the west as far as the airship
+    for (const s of [-1, 1]) { const row = posts.filter((p) => (p.x - gate) * s > 0); for (let i = 0; i + 1 < row.length - (s < 0 ? 1 : 0); i++) for (const h of [0.08, 0.45]) line(B, mat.rope, row[i].clone().setY(row[i].y - h), row[i + 1].clone().setY(row[i + 1].y - h), 0.016, 0.14, 8); }
+    // a lamp at the end of the jetty
+    const e = posts[7]; B.box(0.05, 0.9, 0.05, M.blackMetal, e.x, 1.4, e.z); B.box(0.24, 0.03, 0.24, M.blackMetal, e.x, 2.08, e.z); B.box(0.15, 0.2, 0.15, mat.lantern, e.x, 1.95, e.z);
   }
 
-  // ---------- the launch, tied alongside (boat.js) ----------
-  const { boat, bow, stern, length: BL, beam: BW } = buildBoat({ M });
+  // ---------- the airship, moored alongside (airship.js) ----------
+  const { ship, bow, stern, beam: BW, prop } = buildAirship({ M, rope: mat.rope });
+  const shipAt = V3(gate - jw / 2 - 0.55 - BW / 2, -0.72, jz0 + 8.4);
   {
-    boat.position.set(gate + jw / 2 + 0.5 + BW / 2, WATER_Y, jz0 + 3.75);
-    boat.rotation.y = 0.03;
-    root.add(boat);
-    // bow line to the end post, stern line to the first one
-    const east = posts.filter((p) => p.x > gate);
-    const w = (v) => v.clone().applyAxisAngle(V3(0, 1, 0), boat.rotation.y).add(boat.position);
-    line(B, mat.rope, w(bow), east[2].clone().setY(east[2].y - 0.14), 0.014, 0.1, 8);
-    line(B, mat.rope, w(stern), east[0].clone().setY(east[0].y - 0.12), 0.014, 0.08, 8);
-  }
-  // what the water cannot do for itself: a soft dark patch under the jetty and under the boat
-  const shade = new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
-  for (const [x, z, w, d] of [[gate, jz0 + jl / 2 - 0.3, jw + 1.6, jl + 1.6], [boat.position.x, boat.position.z, BW + 1.9, BL + 2.4]]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shade);
-    m.position.set(x, WATER_Y + 0.012, z); m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+    ship.position.copy(shipAt); ship.rotation.y = -0.05; root.add(ship);
+    const west = posts.filter((p) => p.x < gate), w = (v) => v.clone().applyAxisAngle(V3(0, 1, 0), ship.rotation.y).add(ship.position);
+    line(B, mat.rope, w(bow), west[3].clone().setY(west[3].y - 0.14), 0.014, 0.12, 8);
+    line(B, mat.rope, w(stern), west[1].clone().setY(west[1].y - 0.12), 0.014, 0.12, 8);
   }
 
   // ---------- hedge: clipped, along the two sheltered sides (west, north); the rest looks out over the water ----------
@@ -201,7 +182,7 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
   bed(-4.1, -2.5, -HD - 1.45, -HD - 0.3); bed(2.6, 4.2, -HD - 1.45, -HD - 0.3);     // north, either side of the bay
   // the maple's bed: an island with the boulder, grasses and two clipped balls
   const tufts = [];
-  const tuft = (x, z, s = 1) => tufts.push([x, z, s]);
+  const tuft = (x, z, s = 1, y = 0) => tufts.push([x, z, s, y]);
   {
     const g = new THREE.CircleGeometry(1, 36).rotateX(-Math.PI / 2).scale(3.3, 1, 2.9);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6.6, uv.getY(i) * 5.8);
@@ -264,8 +245,8 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     const w = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az).rotateX(-Math.PI / 2), mat.water);
     w.position.set((ax + bx) / 2, 0.075, (az + bz) / 2); root.add(w);
     for (const [x, z] of [[9.95, -1.7], [9.95, -2.5]]) B.box(0.62, 0.045, 0.62, M.stone, x, 0.022, z);       // from the terrace
-    bed(bx + k + 0.05, bx + k + 0.9, az, bz);
-    for (let z = az + 0.45; z < bz; z += 1.05) tuft(bx + k + 0.47, z, 0.95 + R() * 0.3);
+    bed(bx + k + 0.05, bx + k + 0.9, az, -3.75); bed(bx + k + 0.05, bx + k + 0.9, -2.45, bz);
+    for (let z = az + 0.45; z < bz; z += 1.05) if (Math.abs(z + 3.1) > 0.75) tuft(bx + k + 0.47, z, 0.95 + R() * 0.3);
   }
 
   // ---------- trees ----------
@@ -307,6 +288,8 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
       for (let j = 0, n = low ? 6 : 14; j < n; j++) leafCard(at(0.86 + R() * 0.14).add(V3((R() - 0.5) * 0.7, (R() - 0.5) * 0.5, (R() - 0.5) * 0.7)), 0.34 + R() * 0.2, 0.9 + R() * 0.3);
     }
   }
+  // everything below the garden: the arcade, the lower lawn, the rock, the water (skyland.js)
+  const land = buildSkyland({ root, B, M, mat, low, lite, leafCard, spot, tuft, pave, onTime, uTime });
   {
     const lm = addSway(S({
       map: photo(ASSET + 'tex/leaf.jpg'), alphaMap: photo(ASSET + 'tex/maple-a.png', { srgb: false }),
@@ -332,10 +315,10 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     const mesh = new THREE.InstancedMesh(tuftGeometry(R, low ? 12 : 22), tm, tufts.length);
     const tt = twoTone(mesh, tufts.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = V3();
-    tufts.forEach(([x, z, sc], i) => {
+    tufts.forEach(([x, z, sc, y0], i) => {
       q.setFromAxisAngle(V3(0, 1, 0), R() * 6.283);
-      mesh.setMatrixAt(i, m.compose(V3(x, 0.02, z), q, s.set(sc, sc * (0.9 + R() * 0.3), sc)));
-      const v = 0.75 + R() * 0.25, gold = R() * 0.35, lift = lampLift(x, 0.4, z, 3.2) * 0.9;
+      mesh.setMatrixAt(i, m.compose(V3(x, y0 + 0.02, z), q, s.set(sc, sc * (0.9 + R() * 0.3), sc)));
+      const v = 0.75 + R() * 0.25, gold = R() * 0.35, lift = lampLift(x, y0 + 0.4, z, 3.2) * 0.9;
       const c = [0.42 + gold * 0.5, 0.55 + gold * 0.25, 0.22];
       tt.set(i, c.map((k) => k * v), [c[0] * v * 0.42 + lift, c[1] * v * 0.44 + lift * 0.8, c[2] * v * 0.6 + lift * 0.4]);
     });
@@ -357,16 +340,17 @@ export function buildGarden({ root, M, low, photo, addSway, lampLift, pave, glow
     mat.ember.color.setHex(day ? 0x2c2724 : 0xff8a3a);
     mat.water.color.setHex(day ? 0x16323c : 0x0d1d26); mat.water.envMapIntensity = day ? 1.5 : 0.9;
     mat.hedge.color.setHex(day ? 0xdfe4cf : 0x66735c);
-    shade.opacity = day ? 0.5 : 0.3;
     for (const g of glows) g.visible = !day;
   });
 
-  const by = boat.position.y;
   return {
+    mist: land.mist,
     update(t, wind) {
       swing.rotation.x = 0.03 + Math.sin(t * 1.35) * 0.05 * (0.4 + wind);
-      boat.position.y = by + Math.sin(t * 0.8) * 0.014;
-      boat.rotation.z = Math.sin(t * 0.6) * 0.014; boat.rotation.x = Math.sin(t * 0.47 + 1) * 0.005;
+      ship.position.y = shipAt.y + Math.sin(t * 0.55) * 0.07; ship.position.x = shipAt.x + Math.sin(t * 0.31) * 0.05;
+      ship.rotation.z = Math.sin(t * 0.43) * 0.012; ship.rotation.x = Math.sin(t * 0.37 + 1) * 0.008;
+      prop.rotation.z = t * 1.1;
+      land.update(t);
       if (fireGlow.visible) fireGlow.material.opacity = 0.62 + 0.13 * Math.sin(t * 7.3) * Math.sin(t * 3.1);
     },
   };

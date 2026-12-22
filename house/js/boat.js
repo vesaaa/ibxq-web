@@ -1,9 +1,9 @@
-// The launch at the jetty: a varnished mahogany runabout of the classic kind. Planked decks
+// The launch at the jetty, which now hangs under a gasbag (airship.js): a varnished mahogany runabout of the classic kind. Planked decks
 // with pale seams, a cream waterline and cream benches, a raked wraparound windscreen in a
 // chrome frame, chrome rail and fittings. Four draw calls (wood, cream, chrome, glass).
 //
-// Local frame: bow towards +z, y = 0 is the waterline. The lake is one flat sheet that passes
-// straight through the hull, so everything open to the sky (the cockpit sole) sits above 0.
+// Local frame: bow towards +z, y = 0 is the waterline. She was built for a lake, whose
+// flat sheet passed straight through the hull; so the cockpit sole sits above 0.
 import * as THREE from '../../vendor/three.module.min.js';
 import { Batch } from './util.js';
 

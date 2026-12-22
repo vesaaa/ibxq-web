@@ -15,7 +15,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="IBXQ">
 <meta property="og:title" content="IBXQ · Indie Build × Quality">
-<meta property="og:description" content="一个做精品软件的独立工作室。一栋房子，一家五口，每人手里一款我们的软件。">
+<meta property="og:description" content="一个做精品软件的独立工作室。云海上的一座天空之城，一栋房子，一家五口，每人手里一款我们的软件。">
 <meta property="og:url" content="https://ibxq.com/">
 <meta property="og:image" content="https://ibxq.com/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -32,7 +32,11 @@
 <link rel="modulepreload" href="/house/js/screens.js">
 <link rel="modulepreload" href="/house/js/yard.js">
 <link rel="modulepreload" href="/house/js/garden.js">
-<link rel="modulepreload" href="/house/js/lake.js">
+<link rel="modulepreload" href="/house/js/skyland.js">
+<link rel="modulepreload" href="/house/js/skycity.js">
+<link rel="modulepreload" href="/house/js/land.js">
+<link rel="modulepreload" href="/house/js/clouds.js">
+<link rel="modulepreload" href="/house/js/airship.js">
 <link rel="modulepreload" href="/house/js/boat.js">
 <link rel="modulepreload" href="/house/js/products.js">
 <!-- The page is written as an ordinary document (html.static): a picture of the house and
@@ -75,10 +79,10 @@
   #aboutBtn:hover, #timeBtn:hover, .chip:hover { border-color: rgba(242,181,107,.6); }
   /* by day the sky behind the wordmark and the hint is bright */
   html[data-time="day"] body { background: #a9c5e6; }
-  html[data-time="day"] #hint { color: rgba(250,247,240,.95); text-shadow: 0 1px 10px rgba(10,30,60,.6), 0 0 2px rgba(10,30,60,.55); }
+  html[data-time="day"] #hint { color: rgba(250,247,240,.95); }
   html[data-time="day"]:not(.static) header { text-shadow: 0 1px 3px rgba(10,25,50,.75), 0 0 16px rgba(10,25,50,.6); }
   html[data-time="day"]:not(.static) header p { color: rgba(250,247,240,.95); }
-  #hint { position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
+  #hint { position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; font-size: 13px; color: var(--mute); pointer-events: none; transition: opacity .4s; white-space: nowrap; padding: 3px 14px; border-radius: 999px; background: rgba(12,20,38,.38); }
   #chips { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; transition: opacity .4s, transform .4s; }
   .chip { display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .chip img { border-radius: 6px; }
@@ -157,12 +161,12 @@
 </style>
 </head>
 <body>
-<canvas id="scene" tabindex="0" aria-label="三维场景：傍晚的一栋房子，一家五口各自在用 IBXQ 的一款软件。拖动环绕，点亮着的窗户进入房间。"></canvas>
-<img id="poster" src="/house/poster.jpg" width="1600" height="1000" loading="lazy" alt="傍晚七点的一栋三层白墙小楼，亮着的窗户里，一家五口各自在用 IBXQ 的一款软件">
+<canvas id="scene" tabindex="0" aria-label="三维场景：云海之上的一座天空之城，城上一栋房子，一家五口各自在用 IBXQ 的一款软件。拖动环绕，点亮着的窗户进入房间。"></canvas>
+<img id="poster" src="/house/poster.jpg" width="1600" height="1000" loading="lazy" alt="傍晚，云海上浮着一座石砌的天空之城，城上一栋白墙小楼，亮着的窗户里，一家五口各自在用 IBXQ 的一款软件">
 <script>
   // by day the picture under the loading scene (and on the text page) is the daytime one;
   // the image is lazy so that only one of the two is ever fetched
-  if (document.documentElement.getAttribute('data-time') === 'day') { var p = document.getElementById('poster'); p.src = '/house/poster-day.jpg'; p.alt = '白天的一栋三层白墙小楼和它的庭院，窗户里，一家五口各自在用 IBXQ 的一款软件'; }
+  if (document.documentElement.getAttribute('data-time') === 'day') { var p = document.getElementById('poster'); p.src = '/house/poster-day.jpg'; p.alt = '白天，云海上浮着一座石砌的天空之城，瀑布从城边落下，城上一栋白墙小楼，窗户里，一家五口各自在用 IBXQ 的一款软件'; }
 </script>
 <div id="loader" aria-hidden="true"><i></i></div>
 <header><h1>IBXQ</h1><p>Indie Build × Quality</p></header>
@@ -172,7 +176,7 @@
 </button>
 <button id="aboutBtn" type="button" aria-controls="about" aria-expanded="false">关于</button>
 <div id="labels"></div>
-<p id="hint">拖动环绕房子 · 滚轮或双指缩放 · 点亮着的窗户进入房间</p>
+<p id="hint">拖动环绕天空之城 · 滚轮或双指缩放 · 点亮着的窗户进入房间</p>
 <nav id="chips" aria-label="直接进入房间"></nav>
 <section id="panel" hidden aria-live="polite">
   <div class="top"><img class="icon" alt="" src="data:,"><div><h2></h2><p class="tag"></p></div></div>
