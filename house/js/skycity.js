@@ -1,7 +1,6 @@
-// The rest of the city: islands that float round ours, too far to visit. One large town in
-// tiers with a clock tower and a dome, and smaller ones — a windmill, a lighthouse, two
-// islets joined by an aqueduct, gardens. Each island is one painted mesh (land.js), one
-// draw call, skipped when it is out of view; the mill sails, the clock hands and a passing airship move. The clock is right.
+// The islands that float round ours, too far to visit: a windmill, a lighthouse, two islets
+// joined by an aqueduct, hamlets, temples. Each is one painted mesh (land.js), one draw call,
+// skipped when it is out of view; the mill sails and a passing airship move.
 import * as THREE from '../../vendor/three.module.min.js';
 import { rng } from './util.js';
 import { noise3, hangingRock, rockColour, landMaterial, Paint, rgb } from './land.js';
@@ -65,64 +64,8 @@ export function buildCity({ root, onTime, uTime, low, reduced }) {
     P.add(g, (a, b, c) => mul([0.20, 0.30, 0.085], 0.85 + 0.35 * N(a * 0.3, 0, c * 0.3)));
     return rho;
   };
-  // a round terrace wall with arches of light
-  const tier = (x, y, z, r, h, arches = true) => {
-    const seg = 48;
-    P.add(new THREE.CylinderGeometry(r, r * 1.02, h, seg, 1, true), wall(C.stone, y, h), T4(x, y + h / 2, z), { rock: 0.25 });
-    P.add(new THREE.CylinderGeometry(r * 1.025, r * 1.025, 0.5, seg, 1, false), C.sand, T4(x, y + h, z));
-    if (!arches) return;
-    const n = Math.floor(r * 6.283 / 4.2), s = new THREE.Shape(); s.moveTo(-0.95, 0); s.lineTo(-0.95, h * 0.42); s.absarc(0, h * 0.42, 0.95, Math.PI, 0, true); s.lineTo(0.95, 0);
-    const g = new THREE.ShapeGeometry(s, 5);
-    for (let i = 0; i < n; i++) { const a = i / n * 6.283; P.add(g, C.dark, T4(x + Math.sin(a) * r * 1.02, y + 0.3, z + Math.cos(a) * r * 1.02, a), { glow: R() < 0.6 ? 0.5 + R() * 0.4 : 0.03 }); }
-  };
-  const ring = (x, y, z, r, n, fn) => { for (let i = 0; i < n; i++) { const a = (i + (R() - 0.5) * 0.3) / n * 6.283; fn(T4(x + Math.sin(a) * r, y, z + Math.cos(a) * r, a), a); } };
   // where an island stands: bearing from the opening camera's line of sight, distance from ours
   const at = (deg, d) => { const a = 0.8 + Math.PI + deg * Math.PI / 180; return [Math.sin(a) * d, Math.cos(a) * d]; };
-
-  // ---------- the town ----------
-  let clock = null;
-  {
-    const [x, z] = at(27, 142), y = -7;
-    const rho = island(x, y, z, 33, 32, 3);
-    ring(x, y, z, 27.5, low ? 15 : 24, (m, a) => { if (Math.sin(a * 2.5) > -0.75) house(m, 4 + R() * 1.8, 4.5 + R() * 2, 4 + R() * 3); });
-    tier(x, y, z, 22.5, 6.5);
-    ring(x, y + 6.5, z, 18, low ? 10 : 16, (m) => house(m, 4 + R() * 1.6, 4.4 + R() * 2, 4.5 + R() * 3.5));
-    ring(x, y - 0.5, z, 22.8, 4, (m) => round(m, 2.2, 12 + R() * 2, C.slate));
-    tier(x, y + 6.5, z, 13.5, 6.5);
-    ring(x, y + 13, z, 10.6, low ? 7 : 11, (m) => { if (R() < 0.85) house(m, 3.6 + R(), 3.8 + R(), 4.2 + R() * 2.5); });
-    tier(x, y + 13, z, 7.4, 5, true);
-    // the hall and its dome
-    P.add(new THREE.CylinderGeometry(4.6, 4.8, 5, 24, 1, true), wall(C.ivory, y + 18, 4), T4(x, y + 20.5, z));
-    ring(x, y + 18, z, 4.72, 14, (m) => { win(m, 0, 2.7, 0.05, 0, 0.9, 3.2, 0.95); P.add(new THREE.CylinderGeometry(0.2, 0.2, 5, 6), C.white, m.clone().multiply(T4(1.0, 2.5, 0.18))); });
-    P.add(new THREE.CylinderGeometry(5.25, 5.25, 0.5, 24), C.sand, T4(x, y + 23.1, z)); P.add(new THREE.SphereGeometry(4.6, 24, 10, 0, 6.2832, 0, 1.5708), C.copper, T4(x, y + 23.3, z, 0, 0, 0, [1, 1.08, 1]));
-    for (let i = 0; i < 12; i++) P.add(new THREE.TorusGeometry(4.66, 0.09, 4, 12, 1.5708), mul(C.copper, 0.7), T4(x, y + 23.3, z, i / 12 * 6.283, 0, 0, [1, 1.08, 1]));
-    P.add(new THREE.CylinderGeometry(0.9, 1.0, 2, 10, 1, true), C.ivory, T4(x, y + 29.1, z)); ring(x, y + 28.6, z, 0.98, 5, (m) => win(m, 0, 0.5, 0.03, 0, 0.5, 1.1, 1)); P.add(new THREE.ConeGeometry(1.25, 2.0, 10), C.copper, T4(x, y + 31.0, z)); P.add(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 5), C.brass, T4(x, y + 32.8, z));
-    // the clock tower, on the side that faces our house
-    const face = Math.atan2(-x, -z), cx = x + Math.sin(face + 0.75) * 15.5, cz = z + Math.cos(face + 0.75) * 15.5, m = T4(cx, y + 6.5, cz, Math.atan2(-cx, -cz)), h = 21;
-    P.add(new THREE.BoxGeometry(4.6, h + 2, 4.6), wall(C.ivory, y + 6.5, 9), m.clone().multiply(T4(0, h / 2 - 1, 0)));
-    for (const q of [h * 0.62, h]) P.add(new THREE.BoxGeometry(5.3, 0.5, 5.3), C.sand, m.clone().multiply(T4(0, q, 0)));
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { P.add(new THREE.BoxGeometry(0.7, 4.2, 0.7), C.ivory, m.clone().multiply(T4(a * 1.9, h + 2.1, b * 1.9))); P.add(new THREE.ConeGeometry(0.5, 1.7, 4), C.slate, m.clone().multiply(T4(a * 2.2, h + 5.4, b * 2.2, Math.PI / 4))); }
-    P.add(new THREE.BoxGeometry(2.7, 3.6, 2.7), C.dark, m.clone().multiply(T4(0, h + 2, 0)), { glow: 0.5 }); P.add(new THREE.BoxGeometry(5.2, 0.5, 5.2), C.sand, m.clone().multiply(T4(0, h + 4.4, 0))); P.add(new THREE.ConeGeometry(3.4, 7.5, 4), C.slate, m.clone().multiply(T4(0, h + 8.3, 0, Math.PI / 4))); P.add(new THREE.CylinderGeometry(0.06, 0.06, 2, 5), C.brass, m.clone().multiply(T4(0, h + 12.7, 0)));
-    for (const e of [0, 1, 2, 3]) for (const q of [0.12, 0.3, 0.48]) win(m, Math.sin(e * 1.5708) * 2.34, h * q + 0.6, Math.cos(e * 1.5708) * 2.34, e * 1.5708, 0.8, 1.8);
-    const hands = [];
-    for (const e of [0, 1, 3]) {
-      const f = m.clone().multiply(T4(Math.sin(e * 1.5708) * 2.36, h * 0.81, Math.cos(e * 1.5708) * 2.36, e * 1.5708));
-      P.add(new THREE.CircleGeometry(1.75, 28), rgb(0xf7edd8), f, { glow: 0.55 }); P.add(new THREE.TorusGeometry(1.8, 0.14, 6, 28), C.brass, f);
-      for (let i = 0; i < 12; i++) P.add(new THREE.PlaneGeometry(0.1, i % 3 ? 0.22 : 0.42), C.dark, f.clone().multiply(T4(Math.sin(i * 0.5236) * 1.45, Math.cos(i * 0.5236) * 1.45, 0.03, 0, 0, -i * 0.5236)));
-      hands.push(f.clone().multiply(T4(0, 0, 0.08)));
-    }
-    const hm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.05).translate(0, 0.42, 0), new THREE.MeshBasicMaterial({ color: 0x1c2027 }), hands.length * 2); hm.frustumCulled = false; root.add(hm);
-    let last = -1;
-    clock = () => { const d = new Date(), k = d.getHours() * 60 + d.getMinutes(); if (k === last) return; last = k; hands.forEach((f, i) => { hm.setMatrixAt(i * 2, f.clone().multiply(T4(0, 0, 0, 0, 0, -k / 720 * 6.28318, [0.19, 0.95, 1]))); hm.setMatrixAt(i * 2 + 1, f.clone().multiply(T4(0, 0, 0.04, 0, 0, -(k % 60) / 60 * 6.28318, [0.12, 1.4, 1]))); }); hm.instanceMatrix.needsUpdate = true; };
-    for (let i = 0; i < (low ? 26 : 60); i++) { const a = R() * 6.283, r = rho(a) * (0.9 + R() * 0.06); tree(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0.7 + R() * 0.7); }
-    ring(x, y + 13, z, 12.6, 14, (q) => tree(q.elements[12], y + 13, q.elements[14], 0.5)); ring(x, y + 6.5, z, 21.6, 20, (q) => R() < 0.6 && tree(q.elements[12], y + 6.5, q.elements[14], 0.55));
-    // water steps down the tiers and off the edge, towards us
-    for (const [da, w] of [[-0.35, 3], [1.5, 2.4]]) {
-      const a = face + da, dx = Math.sin(a), dz = Math.cos(a), re = rho(Math.atan2(dz, dx));
-      F.add({ x: x + dx * 13.9, y: y + 12.6, z: z + dz * 13.9, dx, dz, h: 6, w0: w * 0.7, w1: w * 0.9, v: 1, sheets: 1 }).add({ x: x + dx * 23.2, y: y + 6.4, z: z + dz * 23.2, dx, dz, h: 6.6, w0: w, w1: w * 1.2, v: 1, sheets: 1 });
-      F.add({ x: x + dx * re, y: y + 0.2, z: z + dz * re, dx, dz, h: 25, w0: w * 1.2, w1: w * 3, v: 2.2, sheets: 2, end: 0.5 }); mist.push([x + dx * (re + 4), y - 24, z + dz * (re + 4), 24, 14, 0.7]);
-    }
-  }
 
   // ---------- the windmill ----------
   const mill = new THREE.Group();
@@ -193,7 +136,6 @@ export function buildCity({ root, onTime, uTime, low, reduced }) {
         const a = 2.95 - t * 0.0085, r = 104 + Math.sin(a * 2) * 8;
         far.position.set(Math.sin(a) * r, 17 + Math.sin(t * 0.09) * 1.5, Math.cos(a) * r); far.rotation.y = a - Math.PI / 2;
       } else if (!far.position.x) { far.position.set(-70, 17, -40); far.rotation.y = 0.6; }
-      clock();
       void wind;
     },
   };

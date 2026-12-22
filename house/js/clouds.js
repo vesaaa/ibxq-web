@@ -67,7 +67,7 @@ export function buildClouds({ root, sky, skyGLSL, uTime, isle, quality, onTime, 
       const mat2 TURN = mat2(0.819, 0.574, -0.574, 0.819);
       vec2 drift;
       float swell(vec2 p, float lod){ float s = texture2DLodEXT(tCloud, (p + drift) * 0.00236, lod).r; return s * (0.45 + 0.7 * s); }
-      float heap(vec2 p, float lod, out float s){ s = swell(p, lod); return s * 0.74 + texture2DLodEXT(tCloud, (TURN * p + drift * 1.4) * 0.0104, lod + 2.1).r * 0.36 - 0.02; }
+      float heap(vec2 p, float lod, float s){ return s * 0.74 + texture2DLodEXT(tCloud, (TURN * p + drift * 1.4) * 0.0104, lod + 2.1).r * 0.36 - 0.02; }
       void main(){
         vec3 o = cameraPosition, d = vW - o; float dist = length(d); d /= dist;
         drift = uTime * vec2(0.85, 0.3);
@@ -82,7 +82,8 @@ export function buildClouds({ root, sky, skyGLSL, uTime, isle, quality, onTime, 
           float T = 1.0; vec3 c = vec3(0.0);
           for (int i = 0; i < ${STEPS[quality]}; i++) {
             vec3 p = vW + d * t; float y = 1.0 + (p.y - (${f(CLOUD_TOP)})) / ${f(DEPTH)};
-            float s0, h = heap(p.xz, lod, s0), k = clamp((h - y) * 5.0, 0.0, 1.0);
+            float s0 = swell(p.xz, lod), h = 0.0, k = 0.0;
+            if (s0 * 0.74 + 0.34 > y) { h = heap(p.xz, lod, s0); k = clamp((h - y) * 5.0, 0.0, 1.0); }      // clear air above even the tallest heap here: skip
             if (k > 0.0) {
               // light: is there a heap between here and the sun?
               vec3 r = uL * 26.0; float oc = swell(p.xz + r.xz, lod + 0.5) * 0.95 - (y + r.y / ${f(DEPTH)});
